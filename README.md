@@ -314,7 +314,7 @@ npm run dev
 
 - [API Documentation](backend/API_DOCUMENTATION.md)
 - [Frontend Guidelines](frontend/src/guidelines/Guidelines.md)
-- [Contributing Guidelines](#) (TODO)
+- [Contributing Guidelines](CONTRIBUTING.md)
 
 ## 🤝 Contributing
 
