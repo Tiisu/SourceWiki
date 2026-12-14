@@ -318,11 +318,24 @@ npm run dev
 
 ## 🤝 Contributing
 
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/amazing-feature`
-3. Commit changes: `git commit -m 'Add amazing feature'`
-4. Push to branch: `git push origin feature/amazing-feature`
-5. Open a Pull Request
+We welcome contributions from the community! Please see our [Contributing Guide](CONTRIBUTING.md) for detailed information on:
+
+- Finding and claiming tasks on Phabricator
+- Setting up your development environment
+- Branch naming and commit message conventions
+- Running tests locally
+- Submitting pull requests
+
+**Quick Start for Contributors:**
+
+1. Find a task on the [WikiSourceVerifier Phabricator board](https://phabricator.wikimedia.org/tag/wikisourceverifier/)
+2. Comment to claim the task and wait for assignment
+3. Fork the repository and create a branch: `git checkout -b T123456-short-description`
+4. Make your changes and test thoroughly
+5. Commit with task reference: `git commit -m "T123456: Description of changes"`
+6. Push and create a Pull Request referencing the task ID
+
+For complete instructions, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 📄 License
 
