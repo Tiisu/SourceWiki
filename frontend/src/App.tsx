@@ -5,6 +5,7 @@ import { Routes, Route, Link } from "react-router-dom";
 import { AuthProvider } from "./lib/auth-context";
 import { Navigation } from "./components/Navigation";
 import { CountryNavigation } from "./components/CountryNavigation";
+import { ProtectedRoute } from "./components/ProtectedRoute";
 
 import {
   LandingPage,
@@ -36,13 +37,38 @@ function AppContent() {
             <Routes>
               <Route path="/" element={<LandingPage />} />
               <Route path="/auth" element={<AuthPage />} />
-              <Route path="/submit" element={<SubmissionForm />} />
-              <Route path="/admin" element={<AdminDashboard />} />
               <Route path="/directory" element={<PublicDirectory />} />
-              <Route path="/profile" element={<UserProfile />} />
               <Route
                 path="/country/:countryCode"
                 element={<CountryPage />}
+              />
+
+              {/* Protected Routes - Require Authentication */}
+              <Route 
+                path="/submit" 
+                element={
+                  <ProtectedRoute>
+                    <SubmissionForm />
+                  </ProtectedRoute>
+                } 
+              />
+              <Route 
+                path="/profile" 
+                element={
+                  <ProtectedRoute>
+                    <UserProfile />
+                  </ProtectedRoute>
+                } 
+              />
+
+              {/* Admin/Verifier Only Routes */}
+              <Route 
+                path="/admin" 
+                element={
+                  <ProtectedRoute requiredRoles={['admin', 'verifier']}>
+                    <AdminDashboard />
+                  </ProtectedRoute>
+                } 
               />
 
               {/* 404 */}
