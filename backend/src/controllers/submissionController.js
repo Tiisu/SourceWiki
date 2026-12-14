@@ -6,6 +6,7 @@ import { countWhen } from '../models/queries.js';
 import AppError from '../utils/AppError.js';
 import { ErrorCodes } from '../utils/errorCodes.js';
 import { sendEmail } from '../services/emailService.js';
+import cacheService from '../services/cacheService.js';
 
 
 
@@ -77,6 +78,10 @@ export const createSubmission = async (req, res, next) => {
       console.error("Email notification failed:", emailErr);
     }
     // --- EMAIL NOTIFICATION LOGIC END ---
+
+    // Invalidate submission caches
+    await cacheService.invalidateSubmissions();
+    await cacheService.invalidateCountry(country);
 
     res.status(201).json({
       success: true,
@@ -195,6 +200,11 @@ export const updateSubmission = async (req, res, next) => {
       include: [includeSubmitter(['username', 'country'])]
     });
 
+    // Invalidate caches
+    await cacheService.invalidateSubmissions();
+    await cacheService.invalidateCountry(submission.country);
+    await cacheService.del(cacheService.submissionKey(submission.id));
+
     res.status(200).json({
       success: true,
       submission
@@ -221,6 +231,11 @@ export const deleteSubmission = async (req, res, next) => {
     }
 
     await submission.destroy();
+
+    // Invalidate caches
+    await cacheService.invalidateSubmissions();
+    await cacheService.invalidateCountry(submission.country);
+    await cacheService.del(cacheService.submissionKey(req.params.id));
 
     res.status(200).json({
       success: true,
@@ -275,6 +290,12 @@ export const verifySubmission = async (req, res, next) => {
     submission = await Submission.findByPk(submission.id, {
       include: [includeSubmitter(['username', 'country']), includeVerifier(['username', 'country'])]
     });
+
+    // Invalidate caches
+    await cacheService.invalidateSubmissions();
+    await cacheService.invalidateCountry(submission.country);
+    await cacheService.invalidateUsers(); // Leaderboard changed
+    await cacheService.del(cacheService.submissionKey(submission.id));
 
     res.status(200).json({
       success: true,

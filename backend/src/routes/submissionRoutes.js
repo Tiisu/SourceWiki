@@ -12,19 +12,25 @@ import {
 } from '../controllers/submissionController.js';
 import { protect, authorize } from '../middleware/auth.js';
 import { submissionValidation, verificationValidation, validate } from '../middleware/validator.js';
+import { 
+  cacheMiddleware, 
+  submissionListCacheKey, 
+  submissionStatsCacheKey 
+} from '../middleware/cache.js';
 
 const router = express.Router();
 
+// Cache GET requests for 5 minutes (300 seconds)
 router.route('/')
-  .get(getSubmissions)
+  .get(cacheMiddleware(300, submissionListCacheKey), getSubmissions)
   .post(protect, submissionValidation, validate, createSubmission);
 
-router.get('/stats', getSubmissionStats);
+router.get('/stats', cacheMiddleware(300, submissionStatsCacheKey), getSubmissionStats);
 router.get('/my/submissions', protect, getMySubmissions);
 router.get('/pending/country', protect, authorize('verifier', 'admin'), getPendingSubmissionsForCountry);
 
 router.route('/:id')
-  .get(getSubmission)
+  .get(cacheMiddleware(300), getSubmission)
   .put(protect, updateSubmission)
   .delete(protect, deleteSubmission);
 
