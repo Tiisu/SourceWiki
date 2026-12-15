@@ -1,14 +1,14 @@
 import express from 'express';
 import CountryController from '../controllers/countryController.js';
 import { protect, authorize } from '../middleware/auth.js';
-import { cacheMiddleware, countryStatsCacheKey } from '../middleware/cache.js';
+import { cacheMiddleware, countryStatsCacheKey, countrySubmissionsCacheKey, countryListCacheKey } from '../middleware/cache.js';
 
 const router = express.Router();
 
 // Public routes with caching
-router.get('/', cacheMiddleware(600), CountryController.getCountries); // Cache for 10 minutes
+router.get('/', cacheMiddleware(600, countryListCacheKey), CountryController.getCountries); // Cache for 10 minutes
 router.get('/:code/stats', cacheMiddleware(300, countryStatsCacheKey), CountryController.getCountryStats);
-router.get('/:code/submissions', cacheMiddleware(300), CountryController.getCountrySubmissions);
+router.get('/:code/submissions', cacheMiddleware(300, countrySubmissionsCacheKey), CountryController.getCountrySubmissions);
 
 // Protected routes (admin only)
 router.use(protect);

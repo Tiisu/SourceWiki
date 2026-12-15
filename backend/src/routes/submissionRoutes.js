@@ -15,7 +15,8 @@ import { submissionValidation, verificationValidation, validate } from '../middl
 import { 
   cacheMiddleware, 
   submissionListCacheKey, 
-  submissionStatsCacheKey 
+  submissionStatsCacheKey,
+  submissionCacheKey
 } from '../middleware/cache.js';
 
 const router = express.Router();
@@ -30,7 +31,7 @@ router.get('/my/submissions', protect, getMySubmissions);
 router.get('/pending/country', protect, authorize('verifier', 'admin'), getPendingSubmissionsForCountry);
 
 router.route('/:id')
-  .get(cacheMiddleware(300), getSubmission)
+  .get(cacheMiddleware(300, submissionCacheKey), getSubmission)
   .put(protect, updateSubmission)
   .delete(protect, deleteSubmission);
 

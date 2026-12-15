@@ -77,3 +77,33 @@ export const leaderboardCacheKey = (req) => {
 export const countryStatsCacheKey = (req) => {
   return cacheService.countryStatsKey(req.params.code);
 };
+
+/**
+ * Cache key generator for single submission
+ */
+export const submissionCacheKey = (req) => {
+  return cacheService.submissionKey(req.params.id);
+};
+
+/**
+ * Cache key generator for user profile
+ */
+export const userProfileCacheKey = (req) => {
+  return cacheService.userProfileKey(req.params.id);
+};
+
+/**
+ * Cache key generator for country submissions list
+ */
+export const countrySubmissionsCacheKey = (req) => {
+  const { code } = req.params;
+  const { page, limit, status } = req.query;
+  return `submissions:country:${code}:${status || 'all'}:p${page || 1}:l${limit || 20}`;
+};
+
+/**
+ * Cache key generator for country list
+ */
+export const countryListCacheKey = () => {
+  return 'countries:list';
+};
