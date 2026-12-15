@@ -30,10 +30,13 @@ export const cacheMiddleware = (ttl = 300, keyGenerator = null) => {
 
       // Override res.json to cache the response
       res.json = function(data) {
-        // Cache the response data
-        cacheService.set(cacheKey, data, ttl).catch(err => {
-          console.error('Failed to cache response:', err.message);
-        });
+        // Only cache successful 2xx responses
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          // Cache the response data
+          cacheService.set(cacheKey, data, ttl).catch(err => {
+            console.error('Failed to cache response:', err.message);
+          });
+        }
 
         // Send the response
         return originalJson(data);
