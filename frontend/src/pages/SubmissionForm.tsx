@@ -93,7 +93,9 @@ export const SubmissionForm: React.FC = () => {
         toast.success('Reference submitted successfully! (+10 points)');
         
         // Update user points locally
-        updateUser({ points: user.points + 10 });
+        if (user) {
+          updateUser({ points: user.points + 10 });
+        }
 
         setUrl('');
         setTitle('');
@@ -103,17 +105,17 @@ export const SubmissionForm: React.FC = () => {
         setWikipediaArticle('');
         setFileName('');
 
-  setTimeout(() => navigate('/directory'), 1500);
-} else {
-  toast.error(response.message || 'Submission failed. Please try again.');
-}
-} catch (error) {
-  toast.error(
-    error instanceof Error
-      ? error.message
-      : 'Submission failed. Please try again.'
-  );
-} finally {
+        setTimeout(() => navigate('/directory'), 1500);
+      } else {
+        toast.error(response.message || 'Submission failed. Please try again.');
+      }
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : 'Submission failed. Please try again.'
+      );
+    } finally {
       setLoading(false);
     }
   };
