@@ -1,5 +1,7 @@
 # WikiSourceVerifier
 
+English | [Français](README.fr.md)
+
 A community-driven reference verification platform for Wikipedia editors and Wikimedia contributors.
 
 ## 🎯 Project Overview
@@ -23,7 +25,7 @@ WikiSourceVerifier helps Wikipedia editors crowdsource and curate credible, coun
 
 Before setting up the project, ensure you have:
 
-- **Node.js** (v18+ recommended)
+- **Node.js** (v24+ recommended)
 - **npm** (comes with Node.js)
 - **MariaDB** (local installation), or use the built-in SQLite mode for quick local runs
 - **Git**
@@ -314,15 +316,15 @@ npm run dev
 
 - [API Documentation](backend/API_DOCUMENTATION.md)
 - [Frontend Guidelines](frontend/src/guidelines/Guidelines.md)
-- [Contributing Guidelines](#) (TODO)
+- [Contributing Guidelines](CONTRIBUTING.md)
 
 ## 🤝 Contributing
 
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/amazing-feature`
-3. Commit changes: `git commit -m 'Add amazing feature'`
-4. Push to branch: `git push origin feature/amazing-feature`
-5. Open a Pull Request
+We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) for complete details on:
+- How to find and claim tasks on the [SourceWiki Phabricator board](https://phabricator.wikimedia.org/tag/sourcewiki/)
+- Branch naming (`T<TaskID>-...`) and commit message conventions
+- Setting up the frontend, backend, and running tests locally
+- Opening a Pull Request and the code review process
 
 ## 📄 License
 
@@ -374,3 +376,54 @@ A searchable and filterable list of verified sources:
 - Encourages cross-country collaboration for credible referencing
 - Supports smaller language Wikipedias with localized reference vetting
 - Creates an open dataset of verified credible references per country
+
+## Log in with Wikimedia (OAuth 2.0)
+
+Contributors can sign in with their Wikimedia account. The first login creates a
+SourceWiki account linked to their Wikimedia user ID; later logins reuse it.
+
+### 1. Register a consumer
+
+1. Log in to Meta-Wiki and open
+   https://meta.wikimedia.org/wiki/Special:OAuthConsumerRegistration/propose/oauth2
+2. Fill in a name and description.
+3. Leave **"This consumer is for use only by [your username]" unchecked**
+   (owner-only consumers use a different grant and cannot do this login flow).
+4. Set the callback URL to `http://localhost:5000/api/auth/wikimedia/callback`
+   (it is matched exactly).
+5. Keep **"Client is confidential"** checked.
+6. Choose **User identity verification only**, and the authorization code grant.
+7. Submit. Copy the client application key and secret immediately; the secret is shown once.
+
+A new consumer works immediately for the account that registered it. Other users
+can log in only after a Wikimedia administrator approves the consumer.
+
+### 2. Set the environment variables
+
+In `backend/.env`, with no quotes or angle brackets:
+
+```
+WIKIMEDIA_CLIENT_ID=<client application key>
+WIKIMEDIA_CLIENT_SECRET=<client application secret>
+WIKIMEDIA_REDIRECT_URI=http://localhost:5000/api/auth/wikimedia/callback
+```
+
+Restart the backend after changing `.env`. The secret is only used by the backend
+and is never sent to the frontend.
+
+### 3. Existing databases
+
+`sequelize.sync()` does not alter existing tables. If your `users` table already
+exists, add the new columns and relax the local-only constraints (untested SQL,
+please try it on a copy first):
+
+```sql
+ALTER TABLE users
+  ADD COLUMN wikimediaId VARCHAR(50) NULL UNIQUE,
+  ADD COLUMN wikimediaUsername VARCHAR(255) NULL,
+  MODIFY password VARCHAR(255) NULL,
+  MODIFY email VARCHAR(255) NULL,
+  MODIFY country VARCHAR(100) NULL;
+```
+
+Fresh databases and SQLite need no migration.

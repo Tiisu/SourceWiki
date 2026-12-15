@@ -82,7 +82,7 @@ export const SubmissionForm: React.FC = () => {
         url: submissionType === 'url' ? url : `https://uploads.wikisource.org/${fileName}`,
         title,
         publisher,
-        country,
+        country: COUNTRIES.find((c) => c.code === country)?.name || country,
         category,
         wikipediaArticle: wikipediaArticle || undefined,
         fileType: submissionType,
@@ -91,27 +91,27 @@ export const SubmissionForm: React.FC = () => {
 
       if (response.success) {
         toast.success('Reference submitted successfully! (+10 points)');
-        
-        // Update user points locally
-        if (user) {
-          updateUser({ points: user.points + 10 });
-        }
+        updateUser({ points: user.points + 10 });
+
+        setUrl('');
+        setTitle('');
+        setPublisher('');
+        setCountry('');
+        setCategory('secondary');
+        setWikipediaArticle('');
+        setFileName('');
+
+        setTimeout(() => navigate('/directory'), 1500);
+      } else {
+        toast.error(response.message || 'Submission failed. Please try again.');
       }
-
-      // Reset form
-      setUrl('');
-      setTitle('');
-      setPublisher('');
-      setCountry('');
-      setCategory('secondary');
-      setWikipediaArticle('');
-      setFileName('');
-
-      // Navigate to directory
-      setTimeout(() => navigate('/directory'), 1500);
-    } catch (error) {
-      toast.error('Submission failed. Please try again.');
-    } finally {
+} catch (error) {
+  toast.error(
+    error instanceof Error
+      ? error.message
+      : 'Submission failed. Please try again.'
+  );
+} finally {
       setLoading(false);
     }
   };

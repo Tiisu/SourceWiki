@@ -52,6 +52,9 @@ jobs:
           # Contributors from forks don't have write access; let their PRs be reviewed.
           github_token: ${{ secrets.GITHUB_TOKEN }}
           allowed_non_write_users: '*'
+          # The action skips fork PRs unless this is set. Safe here: only the
+          # base branch is checked out, and Claude reads the PR via the API.
+          allow_fork_prs: 'true'
           plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
           plugins: 'code-review@claude-code-plugins'
           prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
@@ -67,6 +70,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           allowed_non_write_users: '*'
+          allow_fork_prs: 'true'
           prompt: |
             You are triaging pull request #${{ github.event.pull_request.number }} in ${{ github.repository }}.
             A code review of this PR has just been posted as inline comments.
