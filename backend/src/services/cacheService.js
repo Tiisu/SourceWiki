@@ -197,6 +197,7 @@ class CacheService {
     await this.delPattern('submissions:*');
     await this.delPattern('submission:*'); // Single submission keys
     await this.delPattern('country:stats:*');
+    await this.delPattern('countries:list:*'); // Country list cache
     await this.delPattern('route:/api/submissions*'); // Route-based cache keys
     await this.delPattern('route:/api/countries*'); // Country submissions lists
     console.log('Invalidated submission caches');
@@ -220,7 +221,7 @@ class CacheService {
     await this.delPattern(`submissions:country:${countryCode}:*`); // Country submissions list
     await this.del(this.countryStatsKey(countryCode));
     await this.delPattern(`route:/api/countries/${countryCode}*`); // Country-specific routes
-    await this.del('countries:list'); // Country list cache
+    await this.delPattern('countries:list:*'); // Country list cache
     console.log(`Invalidated caches for country: ${countryCode}`);
   }
 }

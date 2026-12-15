@@ -97,13 +97,14 @@ export const userProfileCacheKey = (req) => {
  */
 export const countrySubmissionsCacheKey = (req) => {
   const { code } = req.params;
-  const { page, limit, status } = req.query;
-  return `submissions:country:${code}:${status || 'all'}:p${page || 1}:l${limit || 20}`;
+  const { page, limit, status, category } = req.query;
+  return `submissions:country:${code}:${category || 'all'}:${status || 'all'}:p${page || 1}:l${limit || 20}`;
 };
 
 /**
  * Cache key generator for country list
  */
-export const countryListCacheKey = () => {
-  return 'countries:list';
+export const countryListCacheKey = (req) => {
+  const { page, limit, search, sortBy } = req.query;
+  return `countries:list:${sortBy || 'submissions'}:${search || 'none'}:p${page || 1}:l${limit || 20}`;
 };
