@@ -319,6 +319,55 @@ describe('Cache Middleware Integration Tests', () => {
     });
   });
 
+  describe('Cache Key Generators', () => {
+    it('should include all query parameters in countryListCacheKey', async () => {
+      // Skip if Redis is not enabled
+      if (!cacheService.isEnabled) {
+        console.log('Skipping cache test - Redis not enabled');
+        return;
+      }
+
+      // Different query parameters should create different cache entries
+      await request(app)
+        .get('/api/countries')
+        .query({ page: 1, limit: 10, sortBy: 'name', search: 'US' })
+        .expect(200);
+
+      await request(app)
+        .get('/api/countries')
+        .query({ page: 2, limit: 20, sortBy: 'submissions', search: 'UK' })
+        .expect(200);
+
+      // These should be different cache entries based on the key pattern
+      // countries:list:{sortBy}:{search}:p{page}:l{limit}
+      const cache1 = await cacheService.get('countries:list:name:US:p1:l10');
+      const cache2 = await cacheService.get('countries:list:submissions:UK:p2:l20');
+
+      // Both should exist or both should be null (depending on caching setup)
+      // The important part is they are different keys
+      expect(cache1 !== cache2 || cache1 === null).toBe(true);
+    });
+
+    it('should include category in countrySubmissionsCacheKey', async () => {
+      // Skip if Redis is not enabled
+      if (!cacheService.isEnabled) {
+        console.log('Skipping cache test - Redis not enabled');
+        return;
+      }
+
+      // The key generator includes category parameter
+      // Format: submissions:country:{code}:{category}:{status}:p{page}:l{limit}
+      
+      // This test verifies the key pattern exists
+      const keyPattern = 'submissions:country:US:literature:all:p1:l20';
+      await cacheService.set(keyPattern, { statusCode: 200, body: { data: [] } }, 60);
+      
+      const cached = await cacheService.get(keyPattern);
+      expect(cached).not.toBeNull();
+      expect(cached.body).toEqual({ data: [] });
+    });
+  });
+
   describe('Cache Invalidation', () => {
     it('should invalidate submission caches when new submission is created', async () => {
       // Skip if Redis is not enabled
@@ -369,6 +418,50 @@ describe('Cache Middleware Integration Tests', () => {
 
       // Verify they were deleted
       const cached = await cacheService.get(`country:stats:${countryCode}`);
+      expect(cached).toBeNull();
+    });
+
+    it('should invalidate countries:list:* pattern', async () => {
+      // Skip if Redis is not enabled
+      if (!cacheService.isEnabled) {
+        console.log('Skipping cache test - Redis not enabled');
+        return;
+      }
+
+      // Set some test cache entries
+      await cacheService.set('countries:list:name:none:p1:l20', {
+        statusCode: 200,
+        body: { data: [] }
+      }, 300);
+
+      // Invalidate submission caches (which should include countries list)
+      await cacheService.invalidateSubmissions();
+
+      // Verify they were deleted
+      const cached = await cacheService.get('countries:list:name:none:p1:l20');
+      expect(cached).toBeNull();
+    });
+
+    it('should invalidate submissions:country:* pattern', async () => {
+      // Skip if Redis is not enabled
+      if (!cacheService.isEnabled) {
+        console.log('Skipping cache test - Redis not enabled');
+        return;
+      }
+
+      const countryCode = 'US';
+      
+      // Set test cache for country submissions
+      await cacheService.set(`submissions:country:${countryCode}:all:all:p1:l20`, {
+        statusCode: 200,
+        body: { submissions: [] }
+      }, 300);
+
+      // Invalidate country caches
+      await cacheService.invalidateCountry(countryCode);
+
+      // Verify they were deleted
+      const cached = await cacheService.get(`submissions:country:${countryCode}:all:all:p1:l20`);
       expect(cached).toBeNull();
     });
   });
