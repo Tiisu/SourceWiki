@@ -92,6 +92,38 @@ describe('Cache Middleware Integration Tests', () => {
   });
 
   describe('Error Response Non-Caching', () => {
+    it('should NOT cache any non-2xx response (comprehensive test)', async () => {
+      // Skip if Redis is not enabled
+      if (!cacheService.isEnabled) {
+        console.log('Skipping cache test - Redis not enabled');
+        return;
+      }
+
+      // Test multiple error status codes
+      const errorTests = [
+        { endpoint: '/api/submissions/99999999', expectedStatus: 404, description: '404 Not Found' },
+        { endpoint: '/api/users/profile', expectedStatus: 401, description: '401 Unauthorized' }
+      ];
+
+      for (const test of errorTests) {
+        // Make request that returns error
+        await request(app)
+          .get(test.endpoint)
+          .expect(test.expectedStatus);
+
+        // Verify it was NOT cached
+        const cacheKey = `route:${test.endpoint}`;
+        const cached = await cacheService.get(cacheKey);
+        expect(cached).toBeNull();
+        
+        // Also verify via cache service key patterns
+        const allKeys = cacheService.client?.isOpen 
+          ? await cacheService.client.keys(`route:${test.endpoint}*`)
+          : [];
+        expect(allKeys.length).toBe(0);
+      }
+    });
+
     it('should NOT cache 404 Not Found responses', async () => {
       // Skip if Redis is not enabled
       if (!cacheService.isEnabled) {

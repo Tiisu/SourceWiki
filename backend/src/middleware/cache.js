@@ -31,7 +31,9 @@ export const cacheMiddleware = (ttl = 300, keyGenerator = null) => {
 
       // Override res.json to cache the response
       res.json = function(data) {
-        // Only cache successful 2xx responses
+        // Only cache successful 2xx responses to prevent caching error responses
+        // Error responses (4xx, 5xx) should NOT be cached as they may be transient
+        // or contain sensitive error information that shouldn't be persisted
         if (res.statusCode >= 200 && res.statusCode < 300) {
           // Cache both the response data and status code
           cacheService.set(cacheKey, {
@@ -42,7 +44,7 @@ export const cacheMiddleware = (ttl = 300, keyGenerator = null) => {
           });
         }
 
-        // Send the response
+        // Send the response (always, regardless of caching)
         return originalJson(data);
       };
 
