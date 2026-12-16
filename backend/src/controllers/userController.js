@@ -4,6 +4,7 @@ import { paginate, searchAny } from '../models/helpers.js';
 import { STATUS_COUNT_ATTRIBUTES, toStatusCounts } from '../models/queries.js';
 import AppError from '../utils/AppError.js';
 import { ErrorCodes } from '../utils/errorCodes.js';
+import cacheService from '../services/cacheService.js';
 
 const notFound = (next) => next(new AppError('User not found', 404, ErrorCodes.RESOURCE_NOT_FOUND));
 
@@ -80,6 +81,10 @@ export const awardBadge = async (req, res, next) => {
     user.badges = [...user.badges, { name, icon }];
     await user.save();
 
+    // Invalidate user caches
+    await cacheService.invalidateUsers();
+    await cacheService.del(cacheService.userProfileKey(user.id));
+
     res.status(200).json({
       success: true,
       user: user.getPublicProfile()
@@ -105,6 +110,10 @@ export const updateUserRole = async (req, res, next) => {
     if (!user) return notFound(next);
 
     await user.update({ role });
+
+    // Invalidate user caches
+    await cacheService.invalidateUsers();
+    await cacheService.del(cacheService.userProfileKey(user.id));
 
     res.status(200).json({
       success: true,
@@ -155,6 +164,10 @@ const setActive = (isActive, message) => async (req, res, next) => {
     if (!user) return notFound(next);
 
     await user.update({ isActive });
+
+    // Invalidate user caches
+    await cacheService.invalidateUsers();
+    await cacheService.del(cacheService.userProfileKey(user.id));
 
     res.status(200).json({
       success: true,

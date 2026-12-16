@@ -19,9 +19,13 @@ import systemRoutes from './routes/systemRoutes.js';
 import reportsRoutes from './routes/reportsRoutes.js';
 import config from './config/config.js';
 import crypto from 'crypto';
+import cacheService from './services/cacheService.js';
 
 // Connect to the database (and create missing tables) before serving requests
 await connectDB();
+
+// Connect to Redis cache
+await cacheService.connect();
 
 const app = express();
 
@@ -159,6 +163,16 @@ const server = app.listen(PORT, () => {
 process.on('unhandledRejection', (err, promise) => {
   console.log(`Error: ${err.message}`);
   server.close(() => process.exit(1));
+});
+
+// Graceful shutdown
+process.on('SIGTERM', async () => {
+  console.log('SIGTERM received, shutting down gracefully');
+  await cacheService.disconnect();
+  server.close(() => {
+    console.log('Server closed');
+    process.exit(0);
+  });
 });
 
 export default app;

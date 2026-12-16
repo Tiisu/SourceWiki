@@ -91,7 +91,11 @@ export const SubmissionForm: React.FC = () => {
 
       if (response.success) {
         toast.success('Reference submitted successfully! (+10 points)');
-        updateUser({ points: user.points + 10 });
+        
+        // Update user points locally
+        if (user) {
+          updateUser({ points: user.points + 10 });
+        }
 
         setUrl('');
         setTitle('');
@@ -105,13 +109,13 @@ export const SubmissionForm: React.FC = () => {
       } else {
         toast.error(response.message || 'Submission failed. Please try again.');
       }
-} catch (error) {
-  toast.error(
-    error instanceof Error
-      ? error.message
-      : 'Submission failed. Please try again.'
-  );
-} finally {
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : 'Submission failed. Please try again.'
+      );
+    } finally {
       setLoading(false);
     }
   };

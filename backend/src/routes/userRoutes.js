@@ -9,12 +9,13 @@ import {
   activateUser
 } from '../controllers/userController.js';
 import { protect, authorize } from '../middleware/auth.js';
+import { cacheMiddleware, leaderboardCacheKey, userProfileCacheKey } from '../middleware/cache.js';
 
 const router = express.Router();
 
-router.get('/leaderboard', getLeaderboard);
+router.get('/leaderboard', cacheMiddleware(300, leaderboardCacheKey), getLeaderboard);
 router.get('/', protect, authorize('admin'), getUsers);
-router.get('/:id', getUserProfile);
+router.get('/:id', cacheMiddleware(300, userProfileCacheKey), getUserProfile);
 
 router.post('/:id/badge', protect, authorize('admin'), awardBadge);
 router.put('/:id/role', protect, authorize('admin'), updateUserRole);
