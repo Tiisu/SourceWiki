@@ -22,7 +22,8 @@ export const cacheMiddleware = (ttl = 300, keyGenerator = null) => {
       const cached = await cacheService.get(cacheKey);
       
       if (cached) {
-        return res.status(200).json(cached);
+        // Replay the cached response with the original status code
+        return res.status(cached.statusCode || 200).json(cached.body);
       }
 
       // Store original res.json
@@ -30,12 +31,20 @@ export const cacheMiddleware = (ttl = 300, keyGenerator = null) => {
 
       // Override res.json to cache the response
       res.json = function(data) {
-        // Cache the response data
-        cacheService.set(cacheKey, data, ttl).catch(err => {
-          console.error('Failed to cache response:', err.message);
-        });
+        // Only cache successful 2xx responses to prevent caching error responses
+        // Error responses (4xx, 5xx) should NOT be cached as they may be transient
+        // or contain sensitive error information that shouldn't be persisted
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          // Cache both the response data and status code
+          cacheService.set(cacheKey, {
+            statusCode: res.statusCode,
+            body: data
+          }, ttl).catch(err => {
+            console.error('Failed to cache response:', err.message);
+          });
+        }
 
-        // Send the response
+        // Send the response (always, regardless of caching)
         return originalJson(data);
       };
 
