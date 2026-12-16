@@ -37,11 +37,12 @@ Before setting up the project, ensure you have:
 # Check if already installed
 node --version
 
-
 # If not installed, download from https://nodejs.org/
 # Or use a version manager like nvm:
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.0/install.sh | bash
 nvm install 24
+
+# Use Node 24 (or run 'nvm use' in the repo root)
 nvm use 24
 ```
 
@@ -68,6 +69,9 @@ and the backend stores everything in a local file instead (run `npm install sqli
 ```bash
 git clone <repository-url>
 cd wikisource-verifier
+
+# Use the pinned Node version
+nvm use
 ```
 
 ### 2. Backend Setup

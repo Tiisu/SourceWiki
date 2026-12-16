@@ -4,6 +4,9 @@
   "description": "Backend API for WikiSource Verifier platform",
   "main": "src/server.js",
   "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
