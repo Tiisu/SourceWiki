@@ -92,6 +92,34 @@ describe('Cache Middleware Integration Tests', () => {
   });
 
   describe('Error Response Non-Caching', () => {
+    it('should NOT cache 404 and NOT serve it as 200 on next request', async () => {
+      // Skip if Redis is not enabled
+      if (!cacheService.isEnabled) {
+        console.log('Skipping cache test - Redis not enabled');
+        return;
+      }
+
+      // First request - returns 404
+      const response1 = await request(app)
+        .get('/api/submissions/99999999')
+        .expect(404);
+
+      expect(response1.status).toBe(404);
+
+      // Verify it was NOT cached
+      const cacheKey = 'route:/api/submissions/99999999';
+      const cached = await cacheService.get(cacheKey);
+      expect(cached).toBeNull();
+
+      // Second request to same endpoint - should still return 404, NOT 200
+      const response2 = await request(app)
+        .get('/api/submissions/99999999')
+        .expect(404);
+
+      expect(response2.status).toBe(404);
+      expect(response2.status).not.toBe(200); // Explicitly verify it's not cached as 200
+    });
+
     it('should NOT cache any non-2xx response (comprehensive test)', async () => {
       // Skip if Redis is not enabled
       if (!cacheService.isEnabled) {
