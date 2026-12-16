@@ -54,12 +54,6 @@ export const SubmissionForm: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!user) {
-      toast.error('Please login to submit references');
-      navigate('/auth');
-      return;
-    }
-
     // Validation
     if (submissionType === 'url' && !validateUrl(url)) {
       toast.error('Please enter a valid URL');
@@ -95,23 +89,22 @@ export const SubmissionForm: React.FC = () => {
         fileName: submissionType === 'pdf' ? fileName : undefined,
       });
 
-if (response.success) {
-  toast.success('Reference submitted successfully! (+10 points)');
+      if (response.success) {
+        toast.success('Reference submitted successfully! (+10 points)');
+        updateUser({ points: user.points + 10 });
 
-  updateUser({ points: user.points + 10 });
+        setUrl('');
+        setTitle('');
+        setPublisher('');
+        setCountry('');
+        setCategory('secondary');
+        setWikipediaArticle('');
+        setFileName('');
 
-  setUrl('');
-  setTitle('');
-  setPublisher('');
-  setCountry('');
-  setCategory('secondary');
-  setWikipediaArticle('');
-  setFileName('');
-
-  setTimeout(() => navigate('/directory'), 1500);
-} else {
-  toast.error(response.message || 'Submission failed. Please try again.');
-}
+        setTimeout(() => navigate('/directory'), 1500);
+      } else {
+        toast.error(response.message || 'Submission failed. Please try again.');
+      }
 } catch (error) {
   toast.error(
     error instanceof Error
@@ -122,24 +115,6 @@ if (response.success) {
       setLoading(false);
     }
   };
-
-  if (!user) {
-    return (
-      <div className="max-w-3xl mx-auto px-4 py-12">
-        <Card>
-          <CardHeader>
-            <CardTitle>Login Required</CardTitle>
-            <CardDescription>
-              Please login to submit references for verification
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button onClick={() => navigate('/auth')}>Go to Login</Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-12">
