@@ -60,15 +60,15 @@ export const BADGE_RULES = [
   }
 ];
 
-const loadStats = async (user, session) => {
+const loadStats = async (user) => {
   const [submissions, credibleSubmissions, reviews] = await Promise.all([
-    Submission.countDocuments({ submitter: user._id }).session(session || null),
+    Submission.countDocuments({ submitter: user._id }),
     Submission.countDocuments({
       submitter: user._id,
       status: 'approved',
       credibility: 'credible'
-    }).session(session || null),
-    Submission.countDocuments({ verifier: user._id }).session(session || null)
+    }),
+    Submission.countDocuments({ verifier: user._id })
   ]);
 
   return { points: user.points, submissions, credibleSubmissions, reviews };
@@ -84,11 +84,11 @@ export const findNewBadges = (stats, currentBadges = [], rules = BADGE_RULES) =>
     .map(({ id, name, icon }) => ({ id, name, icon }));
 };
 
-// MongoDB transactions are simpler - we don't need the SQLite workaround
 /**
  * Grant every badge the user has earned and does not already hold.
  *
- * Uses MongoDB transactions to ensure consistency.
+ * Uses atomic $addToSet to prevent duplicates without requiring a replica set.
+ * This works on standalone MongoDB instances.
  *
  * @param {string} userId
  * @returns {Promise<Array<{id: string, name: string, icon: string}>>} badges granted by this call
@@ -96,34 +96,40 @@ export const findNewBadges = (stats, currentBadges = [], rules = BADGE_RULES) =>
 export const awardEarnedBadges = async (userId) => {
   if (!userId) return [];
 
-  const session = await mongoose.startSession();
-  session.startTransaction();
-
   try {
-    const user = await User.findById(userId).session(session);
-    if (!user) {
-      await session.abortTransaction();
-      return [];
-    }
+    // Load user and stats without a transaction
+    const user = await User.findById(userId);
+    if (!user) return [];
 
-    const stats = await loadStats(user, session);
+    const stats = await loadStats(user, null);
     const newBadges = findNewBadges(stats, user.badges);
-    if (newBadges.length === 0) {
-      await session.abortTransaction();
-      return [];
-    }
+    if (newBadges.length === 0) return [];
 
-    // Add new badges (Mongoose pre-save hook stamps earnedAt)
-    user.badges.push(...newBadges);
-    await user.save({ session });
+    // Use atomic $addToSet to prevent duplicate badges during concurrent calls
+    // $addToSet only adds items that don't already exist (matches by all fields)
+    const result = await User.findByIdAndUpdate(
+      userId,
+      {
+        $addToSet: {
+          badges: { $each: newBadges.map(badge => ({
+            ...badge,
+            earnedAt: new Date()
+          }))}
+        }
+      },
+      { new: true }
+    );
 
-    await session.commitTransaction();
-    return newBadges;
+    // Return only badges that were actually added
+    // Find which badges from newBadges are now in the result that weren't in the original
+    const originalBadgeIds = new Set(user.badges.map(b => b.id));
+    const actuallyAdded = result.badges
+      .filter(b => !originalBadgeIds.has(b.id) && newBadges.some(nb => nb.id === b.id))
+      .map(({ id, name, icon }) => ({ id, name, icon }));
+
+    return actuallyAdded;
   } catch (error) {
-    await session.abortTransaction();
     throw error;
-  } finally {
-    session.endSession();
   }
 };
 

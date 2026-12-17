@@ -72,16 +72,70 @@ export default class SystemController {
   }
 
   static async maintainDatabase(req, res, next) {
-    res.status(503).json({
-      success: false,
-      message: 'Database maintenance endpoint not yet implemented for MongoDB'
-    });
+    try {
+      const results = {
+        timestamp: new Date(),
+        operations: []
+      };
+
+      // Update all country statistics
+      const countries = await CountryStats.find();
+      for (const country of countries) {
+        await country.updateStats();
+        results.operations.push(`Updated stats for ${country.countryName}`);
+      }
+
+      // Clean up refresh tokens older than 7 days
+      const cutoffDate = new Date();
+      cutoffDate.setDate(cutoffDate.getDate() - 7);
+      
+      const result = await User.updateMany(
+        { 'refreshTokens.createdAt': { $lt: cutoffDate } },
+        { $pull: { refreshTokens: { createdAt: { $lt: cutoffDate } } } }
+      );
+
+      if (result.modifiedCount > 0) {
+        results.operations.push(`Cleaned up old refresh tokens for ${result.modifiedCount} users`);
+      }
+
+      res.json({
+        success: true,
+        message: 'Database maintenance completed',
+        data: results
+      });
+    } catch (error) {
+      next(error);
+    }
   }
 
   static async backupDatabase(req, res, next) {
-    res.status(503).json({
-      success: false,
-      message: 'Database backup should be configured in MongoDB Atlas or use mongodump'
-    });
+    try {
+      // Note: Actual MongoDB backups should be done via mongodump or MongoDB Atlas automated backups
+      // This endpoint provides information on backup recommendations
+      res.json({
+        success: true,
+        timestamp: new Date(),
+        status: 'info',
+        message: 'For MongoDB backups, use one of the following methods',
+        recommendations: [
+          {
+            method: 'mongodump',
+            command: 'mongodump --uri="mongodb://localhost:27017/sourcewiki" --out=/backup/path',
+            description: 'Command-line backup utility for MongoDB'
+          },
+          {
+            method: 'MongoDB Atlas',
+            description: 'Automated continuous backups with point-in-time recovery (if using Atlas)'
+          },
+          {
+            method: 'File System Snapshot',
+            description: 'Take a snapshot of the MongoDB data directory when database is stopped'
+          }
+        ],
+        note: 'For production, configure automated backups through MongoDB Atlas or scheduled mongodump tasks'
+      });
+    } catch (error) {
+      next(error);
+    }
   }
 }
