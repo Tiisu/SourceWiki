@@ -125,8 +125,8 @@ export const AuthPage: React.FC = () => {
   // Returning from Wikimedia: still loading the user
   if (wikimediaStatus === 'success' && authLoading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4 py-12">
-        <div className="flex items-center gap-2 text-gray-600">
+      <div className="min-h-screen bg-muted/50 flex items-center justify-center px-4 py-12">
+        <div className="flex items-center gap-2 text-muted-foreground">
           <Loader2 className="h-5 w-5 animate-spin" />
           Finishing your Wikimedia login...
         </div>
@@ -137,7 +137,7 @@ export const AuthPage: React.FC = () => {
   // First Wikimedia login: pick a country before entering the app
   if (wikimediaStatus === 'success' && user && !user.country) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4 py-12">
+      <div className="min-h-screen bg-muted/50 flex items-center justify-center px-4 py-12">
         <div className="w-full max-w-md">
           <Card>
             <CardHeader>
@@ -183,11 +183,11 @@ export const AuthPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4 py-12">
+    <div className="min-h-screen bg-muted/50 flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <h1 className="mb-2">Welcome to WikiSourceVerifier</h1>
-          <p className="text-gray-600">Sign in or create an account to get started</p>
+          <p className="text-muted-foreground">Sign in or create an account to get started</p>
         </div>
 
         <Tabs defaultValue="login" className="w-full">
@@ -230,8 +230,8 @@ export const AuthPage: React.FC = () => {
                     />
                   </div>
 
-                  <div className="bg-blue-50 p-4 rounded-md">
-                    <p className="text-sm text-blue-800">
+                  <div className="bg-blue-50 dark:bg-blue-600/10 p-4 rounded-md">
+                    <p className="text-sm text-blue-800 dark:text-blue-300">
                       <strong>Demo accounts:</strong>
                       <br />• WikiEditor2024 (Contributor)
                       <br />• SourceVerifier (Verifier)
@@ -256,7 +256,7 @@ export const AuthPage: React.FC = () => {
                     <span className="w-full border-t" />
                   </div>
                   <div className="relative flex justify-center text-xs uppercase">
-                    <span className="bg-white px-2 text-gray-500">Or</span>
+                    <span className="bg-card px-2 text-muted-foreground">Or</span>
                   </div>
                 </div>
 
@@ -335,8 +335,8 @@ export const AuthPage: React.FC = () => {
                     />
                   </div>
 
-                  <div className="bg-amber-50 p-4 rounded-md">
-                    <p className="text-sm text-amber-800">
+                  <div className="bg-amber-50 dark:bg-amber-600/10 p-4 rounded-md">
+                    <p className="text-sm text-amber-800 dark:text-amber-300">
                       By registering, you agree to help maintain Wikipedia's source quality standards.
                     </p>
                   </div>

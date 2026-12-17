@@ -57,16 +57,16 @@ export const LandingPage: React.FC = () => {
   };
 
   return (
-      <div className="min-h-screen bg-gradient-to-b from-white to-gray-50">
+      <div className="min-h-screen bg-gradient-to-b from-background to-muted/50">
         {/* Hero Section */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
           <div className="text-center">
             <div className="flex justify-center mb-6">
-              <div className="p-4 bg-blue-100 rounded-full">
-                <BookOpen className="h-16 w-16 text-blue-600" />
+              <div className="p-4 bg-blue-100 dark:bg-blue-600/20 rounded-full">
+                <BookOpen className="h-16 w-16 text-blue-600 dark:text-blue-400" />
               </div>
             </div>
-            <h1 className="mb-4 text-5xl md:text-7xl font-bold text-gray-900">
+            <h1 className="mb-4 text-5xl md:text-7xl font-bold">
               Community-Driven Reference Verification for Wikipedia
             </h1>
             <p className="mt-4 max-w-2xl text-muted-foreground justify-center mx-auto text-lg">
@@ -166,18 +166,18 @@ export const LandingPage: React.FC = () => {
 
           {/* How It Works */}
           <div className="mt-24">
-            <h2 className="text-center mb-12 text-gray-900 text-3xl font-semibold">
+            <h2 className="text-center mb-12 text-3xl font-semibold">
               How It Works
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
               <div className="text-center">
-                <div className="bg-blue-100 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
+                <div className="bg-blue-100 dark:bg-blue-600/20 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
                   <span className="text-2xl">1️⃣</span>
                 </div>
                 <h3 className="mb-2 text-lg font-semibold">
                   Submit References
                 </h3>
-                <p className="text-gray-600">
+                <p className="text-muted-foreground">
                   Upload URLs or PDFs of sources you've used in Wikipedia
                   articles. Categorize them as primary, secondary, or
                   potentially unreliable.
@@ -185,13 +185,13 @@ export const LandingPage: React.FC = () => {
               </div>
 
               <div className="text-center">
-                <div className="bg-green-100 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
+                <div className="bg-green-100 dark:bg-green-600/20 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
                   <span className="text-2xl">2️⃣</span>
                 </div>
                 <h3 className="mb-2 text-lg font-semibold">
                   Community Verification
                 </h3>
-                <p className="text-gray-600">
+                <p className="text-muted-foreground">
                   Country-based verifiers review submissions for credibility,
                   editorial standards, and reliability using established
                   Wikipedia guidelines.
@@ -199,11 +199,11 @@ export const LandingPage: React.FC = () => {
               </div>
 
               <div className="text-center">
-                <div className="bg-purple-100 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
+                <div className="bg-purple-100 dark:bg-purple-600/20 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
                   <span className="text-2xl">3️⃣</span>
                 </div>
                 <h3 className="mb-2 text-lg font-semibold">Build Reputation</h3>
-                <p className="text-gray-600">
+                <p className="text-muted-foreground">
                   Earn points and badges for contributions. Become a country
                   expert and help maintain the world's largest encyclopedia.
                 </p>
@@ -213,7 +213,7 @@ export const LandingPage: React.FC = () => {
 
           {/* Features */}
           <div className="mt-24">
-            <h2 className="text-center mb-12 text-gray-900 text-3xl font-semibold">
+            <h2 className="text-center mb-12 text-3xl font-semibold">
               Key Features
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -222,7 +222,7 @@ export const LandingPage: React.FC = () => {
                   <CardTitle>📗 Source Categorization</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-gray-600">
+                  <p className="text-muted-foreground">
                     Classify sources as primary (original research), secondary
                     (analysis/commentary), or unreliable based on Wikipedia
                     standards.
@@ -246,7 +246,7 @@ export const LandingPage: React.FC = () => {
                   </Tooltip>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-gray-600">
+                  <p className="text-muted-foreground">
                     Verifiers review sources from their region, ensuring
                     cultural context and local expertise in source evaluation.
                   </p>
@@ -258,7 +258,7 @@ export const LandingPage: React.FC = () => {
                   <CardTitle>🔍 Searchable Directory</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-gray-600">
+                  <p className="text-muted-foreground">
                     Browse and search verified sources by country, category,
                     publisher, or reliability status for easy reference.
                   </p>
@@ -270,7 +270,7 @@ export const LandingPage: React.FC = () => {
                   <CardTitle>🏆 Gamification System</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-gray-600">
+                  <p className="text-muted-foreground">
                     Earn points and unlock badges as you contribute. Track your
                     progress and compete on country leaderboards.
                   </p>
@@ -282,7 +282,7 @@ export const LandingPage: React.FC = () => {
           {/* Leaderboard Preview */}
           <div className="mt-24">
             <div className="flex items-center justify-between mb-8">
-              <h2 className="text-gray-900 text-3xl font-semibold">
+              <h2 className="text-3xl font-semibold">
                 Top Contributors
               </h2>
               <Button variant="outline" onClick={() => navigate("/directory")}>
@@ -293,18 +293,18 @@ export const LandingPage: React.FC = () => {
               <CardContent className="p-0">
                 <div className="overflow-x-auto">
                   <table className="w-full">
-                    <thead className="bg-gray-50">
+                    <thead className="bg-muted/50">
                       <tr>
-                        <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-left text-xs text-muted-foreground uppercase tracking-wider">
                           Rank
                         </th>
-                        <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-left text-xs text-muted-foreground uppercase tracking-wider">
                           User
                         </th>
-                        <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-left text-xs text-muted-foreground uppercase tracking-wider">
                           Country
                         </th>
-                        <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-left text-xs text-muted-foreground uppercase tracking-wider">
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <span className="cursor-help underline decoration-dotted">
@@ -318,7 +318,7 @@ export const LandingPage: React.FC = () => {
                           </Tooltip>
                         </th>
 
-                        <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-left text-xs text-muted-foreground uppercase tracking-wider">
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <span className="cursor-help underline decoration-dotted">
@@ -334,9 +334,8 @@ export const LandingPage: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody
-                      className="bg-white divide-y divide-gray-200 
-  [&>tr:hover]:bg-gray-50
-  [&>tr:hover]:text-gray-900"
+                      className="bg-card divide-y divide-border 
+  [&>tr:hover]:bg-muted/50"
                     >
                       {leaderboard.map((entry, index) => (
                         <tr key={entry.id || entry.username}>
@@ -376,11 +375,11 @@ export const LandingPage: React.FC = () => {
           </div>
 
           {/* CTA Section */}
-          <div className="mt-24 bg-blue-50 rounded-lg p-12 text-center">
-            <h2 className="mb-4 text-gray-900 text-3xl font-semibold">
+          <div className="mt-24 bg-blue-50 dark:bg-blue-600/10 rounded-lg p-12 text-center">
+            <h2 className="mb-4 text-3xl font-semibold">
               Ready to Get Started?
             </h2>
-            <p className="text-xl text-gray-600 mb-8 max-w-2xl mx-auto">
+            <p className="text-xl text-muted-foreground mb-8 max-w-2xl mx-auto">
               Join our community of Wikipedia editors dedicated to maintaining
               high-quality, verifiable references.
             </p>
