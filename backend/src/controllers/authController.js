@@ -34,7 +34,7 @@ export const login = async (req, res, next) => {
     const { username, password } = req.body;
 
     // Find user and include password
-    const user = await User.scope('withPassword').findOne({ where: { username: username ?? null } });
+    const user = await User.findOne({ username }).select('+password');
 
     if (!user) {
       return next(new AppError('Invalid credentials', 401, ErrorCodes.INVALID_CREDENTIALS));
@@ -87,7 +87,7 @@ export const logout = async (req, res, next) => {
 // @access  Private
 export const getMe = async (req, res, next) => {
   try {
-    const user = await User.findByPk(req.user.id);
+    const user = await User.findById(req.user.id);
 
     res.status(200).json({
       success: true,
@@ -105,7 +105,6 @@ export const refreshToken = async (req, res, next) => {
   try {
     const { refreshToken } = req.body;
 
-
     if (!refreshToken) {
       return next(new AppError('Refresh token is required', 401, ErrorCodes.AUTH_TOKEN_MISSING));
     }
@@ -116,7 +115,7 @@ export const refreshToken = async (req, res, next) => {
       return next(new AppError('Invalid refresh token', 401, ErrorCodes.AUTH_TOKEN_INVALID));
     }
 
-    const user = await User.findByPk(decoded.id);
+    const user = await User.findById(decoded.id);
 
     if (!user || !user.isActive) {
       return next(new AppError('User not found or inactive', 401, ErrorCodes.AUTH_TOKEN_INVALID));
@@ -146,8 +145,11 @@ export const updateProfile = async (req, res, next) => {
     if (email) fieldsToUpdate.email = email;
     if (country) fieldsToUpdate.country = country;
 
-    const user = await User.findByPk(req.user.id);
-    await user.update(fieldsToUpdate);
+    const user = await User.findByIdAndUpdate(
+      req.user.id,
+      fieldsToUpdate,
+      { new: true, runValidators: true }
+    );
 
     res.status(200).json({
       success: true,
@@ -165,8 +167,7 @@ export const changePassword = async (req, res, next) => {
   try {
     const { currentPassword, newPassword } = req.body;
 
-    const user = await User.scope('withPassword').findByPk(req.user.id);
-
+    const user = await User.findById(req.user.id).select('+password');
 
     // Check current password
     const isMatch = await user.comparePassword(currentPassword);
@@ -233,7 +234,7 @@ const buildUniqueUsername = async (wikimediaName) => {
     const candidate = attempt === 0
       ? base
       : `${base.slice(0, 23)}_${crypto.randomBytes(3).toString('hex')}`;
-    const taken = await User.findOne({ where: { username: candidate } });
+    const taken = await User.findOne({ username: candidate });
     if (!taken) return candidate;
   }
   throw new Error('Could not generate a unique username');
@@ -306,12 +307,13 @@ export const wikimediaCallback = async (req, res) => {
 
     // 4. Find by wikimediaId (never by username, which can change), or create
     const wikimediaId = String(profile.sub);
-    let user = await User.findOne({ where: { wikimediaId } });
+    let user = await User.findOne({ wikimediaId });
 
     if (user) {
       if (!user.isActive) return fail('account_inactive');
       if (user.wikimediaUsername !== profile.username) {
-        await user.update({ wikimediaUsername: profile.username });
+        user.wikimediaUsername = profile.username;
+        await user.save();
       }
     } else {
       user = await User.create({

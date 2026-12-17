@@ -1,5 +1,5 @@
 import config from '../config/config.js';
-import { sequelize } from '../config/database.js';
+import { mongoose } from '../config/database.js';
 import User from '../models/User.js';
 import Submission from '../models/Submission.js';
 
@@ -60,14 +60,15 @@ export const BADGE_RULES = [
   }
 ];
 
-const loadStats = async (user, transaction) => {
+const loadStats = async (user, session) => {
   const [submissions, credibleSubmissions, reviews] = await Promise.all([
-    Submission.count({ where: { submitter: user.id }, transaction }),
-    Submission.count({
-      where: { submitter: user.id, status: 'approved', credibility: 'credible' },
-      transaction
-    }),
-    Submission.count({ where: { verifier: user.id }, transaction })
+    Submission.countDocuments({ submitter: user._id }).session(session || null),
+    Submission.countDocuments({
+      submitter: user._id,
+      status: 'approved',
+      credibility: 'credible'
+    }).session(session || null),
+    Submission.countDocuments({ verifier: user._id }).session(session || null)
   ]);
 
   return { points: user.points, submissions, credibleSubmissions, reviews };
@@ -83,22 +84,11 @@ export const findNewBadges = (stats, currentBadges = [], rules = BADGE_RULES) =>
     .map(({ id, name, icon }) => ({ id, name, icon }));
 };
 
-// SQLite (tests) has one connection and no row locks, so overlapping
-// transactions fail. Run awards one at a time there instead.
-let sqliteQueue = Promise.resolve();
-const oneAtATime = (task) => {
-  if (config.db.dialect !== 'sqlite') return task();
-  const result = sqliteQueue.then(task);
-  sqliteQueue = result.catch(() => {});
-  return result;
-};
-
+// MongoDB transactions are simpler - we don't need the SQLite workaround
 /**
  * Grant every badge the user has earned and does not already hold.
  *
- * Runs in a transaction with a row lock on the user (SELECT ... FOR UPDATE on
- * MariaDB), so two requests finishing at the same time cannot both append the
- * same badge.
+ * Uses MongoDB transactions to ensure consistency.
  *
  * @param {string} userId
  * @returns {Promise<Array<{id: string, name: string, icon: string}>>} badges granted by this call
@@ -106,21 +96,35 @@ const oneAtATime = (task) => {
 export const awardEarnedBadges = async (userId) => {
   if (!userId) return [];
 
-  return oneAtATime(() => sequelize.transaction(async (transaction) => {
-    const user = await User.findByPk(userId, { transaction, lock: transaction.LOCK.UPDATE });
-    if (!user) return [];
+  const session = await mongoose.startSession();
+  session.startTransaction();
 
-    const stats = await loadStats(user, transaction);
+  try {
+    const user = await User.findById(userId).session(session);
+    if (!user) {
+      await session.abortTransaction();
+      return [];
+    }
+
+    const stats = await loadStats(user, session);
     const newBadges = findNewBadges(stats, user.badges);
-    if (newBadges.length === 0) return [];
+    if (newBadges.length === 0) {
+      await session.abortTransaction();
+      return [];
+    }
 
-    // Reassign (not push): see jsonField in models/helpers.js.
-    // The User beforeSave hook stamps earnedAt.
-    user.badges = [...user.badges, ...newBadges];
-    await user.save({ transaction });
+    // Add new badges (Mongoose pre-save hook stamps earnedAt)
+    user.badges.push(...newBadges);
+    await user.save({ session });
 
+    await session.commitTransaction();
     return newBadges;
-  }));
+  } catch (error) {
+    await session.abortTransaction();
+    throw error;
+  } finally {
+    session.endSession();
+  }
 };
 
 /**

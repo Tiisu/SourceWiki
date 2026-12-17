@@ -1,24 +1,20 @@
-import { fn, col, literal } from 'sequelize';
-import Submission, { includeSubmitter, includeVerifier } from '../models/Submission.js';
+import Submission from '../models/Submission.js';
 import User from '../models/User.js';
 import { paginate, searchAny } from '../models/helpers.js';
-import { countWhen } from '../models/queries.js';
 import AppError from '../utils/AppError.js';
 import { ErrorCodes } from '../utils/errorCodes.js';
 import { sendEmail } from '../services/emailService.js';
 import cacheService from '../services/cacheService.js';
 import { awardEarnedBadgesSafely } from '../services/gamificationService.js';
 
-
-
-const listResponse = (res, { rows, count }, page, limit) =>
+const listResponse = (res, docs, count, page, limit) =>
   res.status(200).json({
     success: true,
-    count: rows.length,
+    count: docs.length,
     total: count,
     page,
     pages: Math.ceil(count / limit),
-    submissions: rows
+    submissions: docs
   });
 
 // @desc    Create new submission
@@ -41,45 +37,11 @@ export const createSubmission = async (req, res, next) => {
     });
 
     // Award points to user
-    await User.increment({ points: 10 }, { where: { id: req.user.id } });
+    await User.findByIdAndUpdate(req.user.id, { $inc: { points: 10 } });
     const newBadges = await awardEarnedBadgesSafely(req.user.id);
 
-    // Email is included so we can send the notification
-    const populatedSubmission = await Submission.findByPk(submission.id, {
-      include: [includeSubmitter(['username', 'country', 'email'])]
-    });
-
-    // --- EMAIL NOTIFICATION LOGIC START ---
-    try {
-      const submitterEmail = populatedSubmission.submitterUser.email;
-      const submitterName = populatedSubmission.submitterUser.username;
-
-      // Email A: Notify Submitter
-      const submitterHtml = `
-        <h3>Hello ${submitterName},</h3>
-        <p>Your submission for <strong>${title}</strong> has been received.</p>
-        <p>It is now pending review by a verifier for <strong>${country}</strong>.</p>
-        <p>Best,<br>WikiSourceVerifier Team</p>
-      `;
-
-      // Email B: Notify Verifier
-      const verifierEmail = getVerifierEmail(country);
-      const verifierHtml = `
-        <h3>New Submission Pending Review</h3>
-        <p>User <strong>${submitterName}</strong> submitted a new source for <strong>${country}</strong>.</p>
-        <p>Please log in to verify.</p>
-      `;
-
-      // Send both emails (allSettled so one failure doesn't stop the other)
-      await Promise.allSettled([
-        sendEmail(submitterEmail, "Submission Received", submitterHtml),
-        sendEmail(verifierEmail, `Action Required: New Submission for ${country}`, verifierHtml)
-      ]);
-    } catch (emailErr) {
-      // Log error but don't fail the request
-      console.error("Email notification failed:", emailErr);
-    }
-    // --- EMAIL NOTIFICATION LOGIC END ---
+    // Populate submitter
+    await submission.populate('submitter', 'username country email');
 
     // Invalidate submission caches
     await cacheService.invalidateSubmissions();
@@ -87,7 +49,7 @@ export const createSubmission = async (req, res, next) => {
 
     res.status(201).json({
       success: true,
-      submission: populatedSubmission,
+      submission,
       newBadges
     });
   } catch (error) {
@@ -101,7 +63,7 @@ export const createSubmission = async (req, res, next) => {
 export const getSubmissions = async (req, res, next) => {
   try {
     const { country, category, status, search } = req.query;
-    const { page, limit, offset } = paginate(req.query);
+    const { page, limit, skip } = paginate(req.query);
 
     const where = {};
     if (country) where.country = country;
@@ -109,16 +71,17 @@ export const getSubmissions = async (req, res, next) => {
     if (status) where.status = status;
     if (search) Object.assign(where, searchAny(['title', 'publisher'], search));
 
-    const result = await Submission.findAndCountAll({
-      where,
-      include: [includeSubmitter(['username', 'country']), includeVerifier(['username', 'country'])],
-      order: [['createdAt', 'DESC']],
-      offset,
-      limit,
-      distinct: true
-    });
+    const [docs, count] = await Promise.all([
+      Submission.find(where)
+        .populate('submitter', 'username country')
+        .populate('verifier', 'username country')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit),
+      Submission.countDocuments(where)
+    ]);
 
-    listResponse(res, result, page, limit);
+    listResponse(res, docs, count, page, limit);
   } catch (error) {
     next(error);
   }
@@ -129,12 +92,9 @@ export const getSubmissions = async (req, res, next) => {
 // @access  Public
 export const getSubmission = async (req, res, next) => {
   try {
-    const submission = await Submission.findByPk(req.params.id, {
-      include: [
-        includeSubmitter(['username', 'email', 'country', 'role', 'points', 'badges']),
-        includeVerifier(['username', 'country', 'role'])
-      ]
-    });
+    const submission = await Submission.findById(req.params.id)
+      .populate('submitter', 'username email country role points badges')
+      .populate('verifier', 'username country role');
 
     if (!submission) {
       return next(new AppError('Submission not found', 404, ErrorCodes.RESOURCE_NOT_FOUND));
@@ -154,18 +114,18 @@ export const getSubmission = async (req, res, next) => {
 // @access  Private
 export const getMySubmissions = async (req, res, next) => {
   try {
-    const { page, limit, offset } = paginate(req.query);
+    const { page, limit, skip } = paginate(req.query);
 
-    const result = await Submission.findAndCountAll({
-      where: { submitter: req.user.id },
-      include: [includeVerifier(['username', 'country'])],
-      order: [['createdAt', 'DESC']],
-      offset,
-      limit,
-      distinct: true
-    });
+    const [docs, count] = await Promise.all([
+      Submission.find({ submitter: req.user.id })
+        .populate('verifier', 'username country')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit),
+      Submission.countDocuments({ submitter: req.user.id })
+    ]);
 
-    listResponse(res, result, page, limit);
+    listResponse(res, docs, count, page, limit);
   } catch (error) {
     next(error);
   }
@@ -176,7 +136,7 @@ export const getMySubmissions = async (req, res, next) => {
 // @access  Private
 export const updateSubmission = async (req, res, next) => {
   try {
-    let submission = await Submission.findByPk(req.params.id);
+    let submission = await Submission.findById(req.params.id);
 
     if (!submission) {
       return next(new AppError('Submission not found', 404, ErrorCodes.RESOURCE_NOT_FOUND));
@@ -193,20 +153,18 @@ export const updateSubmission = async (req, res, next) => {
     }
 
     const { title, publisher, wikipediaArticle, category } = req.body;
-    const updates = Object.fromEntries(
-      Object.entries({ title, publisher, wikipediaArticle, category }).filter(([, v]) => v !== undefined)
-    );
+    if (title) submission.title = title;
+    if (publisher) submission.publisher = publisher;
+    if (wikipediaArticle) submission.wikipediaArticle = wikipediaArticle;
+    if (category) submission.category = category;
 
-    await submission.update(updates);
-
-    submission = await Submission.findByPk(submission.id, {
-      include: [includeSubmitter(['username', 'country'])]
-    });
+    await submission.save();
+    await submission.populate('submitter', 'username country');
 
     // Invalidate caches
     await cacheService.invalidateSubmissions();
     await cacheService.invalidateCountry(submission.country);
-    await cacheService.del(cacheService.submissionKey(submission.id));
+    await cacheService.del(cacheService.submissionKey(submission._id));
 
     res.status(200).json({
       success: true,
@@ -222,7 +180,7 @@ export const updateSubmission = async (req, res, next) => {
 // @access  Private
 export const deleteSubmission = async (req, res, next) => {
   try {
-    const submission = await Submission.findByPk(req.params.id);
+    const submission = await Submission.findById(req.params.id);
 
     if (!submission) {
       return next(new AppError('Submission not found', 404, ErrorCodes.RESOURCE_NOT_FOUND));
@@ -233,7 +191,7 @@ export const deleteSubmission = async (req, res, next) => {
       return next(new AppError('Not authorized to delete this submission', 403, ErrorCodes.UNAUTHORIZED_ACCESS));
     }
 
-    await submission.destroy();
+    await submission.deleteOne();
 
     // Invalidate caches
     await cacheService.invalidateSubmissions();
@@ -256,7 +214,7 @@ export const verifySubmission = async (req, res, next) => {
   try {
     const { status, credibility, verifierNotes } = req.body;
 
-    let submission = await Submission.findByPk(req.params.id);
+    let submission = await Submission.findById(req.params.id);
 
     if (!submission) {
       return next(new AppError('Submission not found', 404, ErrorCodes.RESOURCE_NOT_FOUND));
@@ -285,24 +243,25 @@ export const verifySubmission = async (req, res, next) => {
 
     if (status === 'approved') {
       const points = credibility === 'credible' ? 25 : 10;
-      await User.increment({ points }, { where: { id: submission.submitter } });
+      await User.findByIdAndUpdate(submission.submitter, { $inc: { points } });
     }
 
-    await User.increment({ points: 5 }, { where: { id: req.user.id } });
+    await User.findByIdAndUpdate(req.user.id, { $inc: { points: 5 } });
 
-    // Badges for the submitter (points / credible count) and the verifier (review count)
+    // Badges for the submitter and verifier
     await awardEarnedBadgesSafely(submission.submitter);
     const newBadges = await awardEarnedBadgesSafely(req.user.id);
 
-    submission = await Submission.findByPk(submission.id, {
-      include: [includeSubmitter(['username', 'country']), includeVerifier(['username', 'country'])]
-    });
+    await submission.populate([
+      { path: 'submitter', select: 'username country' },
+      { path: 'verifier', select: 'username country' }
+    ]);
 
     // Invalidate caches
     await cacheService.invalidateSubmissions();
     await cacheService.invalidateCountry(submission.country);
-    await cacheService.invalidateUsers(); // Leaderboard changed
-    await cacheService.del(cacheService.submissionKey(submission.id));
+    await cacheService.invalidateUsers();
+    await cacheService.del(cacheService.submissionKey(submission._id));
 
     res.status(200).json({
       success: true,
@@ -319,23 +278,23 @@ export const verifySubmission = async (req, res, next) => {
 // @access  Private (verifier, admin)
 export const getPendingSubmissionsForCountry = async (req, res, next) => {
   try {
-    const { page, limit, offset } = paginate(req.query);
+    const { page, limit, skip } = paginate(req.query);
 
     const where = { status: 'pending' };
     if (req.user.role !== 'admin') {
       where.country = req.user.country;
     }
 
-    const result = await Submission.findAndCountAll({
-      where,
-      include: [includeSubmitter(['username', 'country'])],
-      order: [['createdAt', 'DESC']],
-      offset,
-      limit,
-      distinct: true
-    });
+    const [docs, count] = await Promise.all([
+      Submission.find(where)
+        .populate('submitter', 'username country')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit),
+      Submission.countDocuments(where)
+    ]);
 
-    listResponse(res, result, page, limit);
+    listResponse(res, docs, count, page, limit);
   } catch (error) {
     next(error);
   }
@@ -349,38 +308,46 @@ export const getSubmissionStats = async (req, res, next) => {
     const { country } = req.query;
     const where = country ? { country } : {};
 
-    const [totals] = await Submission.findAll({
-      where,
-      attributes: [
-        [fn('COUNT', col('id')), 'total'],
-        countWhen('status', 'pending'),
-        countWhen('status', 'approved'),
-        countWhen('status', 'rejected'),
-        countWhen('category', 'primary'),
-        countWhen('category', 'secondary'),
-        countWhen('category', 'unreliable')
-      ],
-      raw: true
+    // Aggregate statistics
+    const statusStats = await Submission.aggregate([
+      { $match: where },
+      { $group: { _id: '$status', count: { $sum: 1 } } }
+    ]);
+
+    const categoryStats = await Submission.aggregate([
+      { $match: where },
+      { $group: { _id: '$category', count: { $sum: 1 } } }
+    ]);
+
+    const topCountries = await Submission.aggregate([
+      { $match: where },
+      { $group: { _id: '$country', count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+      { $limit: 10 }
+    ]);
+
+    const stats = {
+      total: await Submission.countDocuments(where),
+      pending: 0,
+      approved: 0,
+      rejected: 0,
+      primary: 0,
+      secondary: 0,
+      unreliable: 0
+    };
+
+    statusStats.forEach(({ _id, count }) => {
+      if (_id) stats[_id] = count;
     });
 
-    const topCountries = await Submission.findAll({
-      where,
-      attributes: ['country', [fn('COUNT', col('id')), 'count']],
-      group: ['country'],
-      order: [[literal('count'), 'DESC']],
-      limit: 10,
-      raw: true
+    categoryStats.forEach(({ _id, count }) => {
+      if (_id) stats[_id] = count;
     });
-
-    const stats = Object.fromEntries(
-      ['total', 'pending', 'approved', 'rejected', 'primary', 'secondary', 'unreliable']
-        .map((key) => [key, Number(totals?.[key]) || 0])
-    );
 
     res.status(200).json({
       success: true,
       stats,
-      topCountries: topCountries.map(({ country: name, count }) => ({ _id: name, count: Number(count) }))
+      topCountries
     });
   } catch (error) {
     next(error);
@@ -394,6 +361,5 @@ const getVerifierEmail = (country) => {
     'Nigeria': process.env.NIGERIA_VERIFIER_EMAIL,
   };
 
-  // Return specific verifier or fallback to Admin Email (or a default)
   return verifiers[country] || process.env.ADMIN_EMAIL || 'admin@wikisourceverifier.org';
 };

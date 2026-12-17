@@ -1,163 +1,152 @@
-import { DataTypes, Model } from 'sequelize';
+import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
-import { sequelize } from '../config/database.js';
-import { idField, jsonField, timestampFields, withIds } from './helpers.js';
 
-class User extends Model {
-  // Mongo-style alias used throughout the codebase
-  get _id() {
-    return this.id;
-  }
-
-  async comparePassword(candidatePassword) {
-    let hash = this.getDataValue('password');
-    if (hash === undefined) {
-      // Password is excluded by the default scope; load it on demand
-      const withPassword = await User.scope('withPassword').findByPk(this.id);
-      hash = withPassword?.getDataValue('password');
-    }
-    if (!hash || !candidatePassword) return false;
-    return bcrypt.compare(candidatePassword, hash);
-  }
-
-    getPublicProfile() {
-    return {
-      id: this.id,
-      username: this.username,
-      email: this.email,
-      country: this.country,
-      wikimediaUsername: this.wikimediaUsername,
-      role: this.role,
-      points: this.points,
-      badges: this.badges,
-      joinDate: this.createdAt,
-      isActive: this.isActive
-    };
-  }
-
-  toJSON() {
-    const values = { ...this.get() };
-    delete values.password;
-    delete values.refreshTokens;
-    return withIds(values);
-  }
-}
-
-User.init({
-  ...idField,
-  username: {
-    type: DataTypes.STRING(30),
-    allowNull: false,
-    unique: true,
-    set(value) {
-      this.setDataValue('username', typeof value === 'string' ? value.trim() : value);
+const userSchema = new mongoose.Schema(
+  {
+    username: {
+      type: String,
+      required: [true, 'Username is required'],
+      unique: true,
+      trim: true,
+      minlength: [3, 'Username must be at least 3 characters'],
+      maxlength: [30, 'Username must be at most 30 characters']
     },
-    validate: {
-      notNull: { msg: 'Username is required' },
-      notEmpty: { msg: 'Username is required' },
-      len: { args: [3, 30], msg: 'Username must be between 3 and 30 characters' }
-    }
-  },
-   email: {
-    type: DataTypes.STRING(255),
-    allowNull: true, // Wikimedia accounts may have no email; local accounts are checked below
-    unique: true,
-    set(value) {
-      this.setDataValue('email', typeof value === 'string' ? value.trim().toLowerCase() : value);
+    email: {
+      type: String,
+      unique: true,
+      sparse: true, // Allows multiple null values (for Wikimedia accounts)
+      trim: true,
+      lowercase: true,
+      match: [/^\S+@\S+\.\S+$/, 'Please provide a valid email']
     },
-    validate: {
-      is: { args: /^\S+@\S+\.\S+$/, msg: 'Please provide a valid email' }
+    password: {
+      type: String,
+      minlength: [6, 'Password must be at least 6 characters'],
+      select: false // Don't include password in queries by default
+    },
+    country: {
+      type: String,
+      maxlength: 100
+    },
+    wikimediaId: {
+      type: String,
+      unique: true,
+      sparse: true
+    },
+    wikimediaUsername: {
+      type: String,
+      maxlength: 255
+    },
+    role: {
+      type: String,
+      enum: ['contributor', 'verifier', 'admin'],
+      default: 'contributor'
+    },
+    points: {
+      type: Number,
+      default: 0
+    },
+    badges: [
+      {
+        name: { type: String, required: true },
+        description: String,
+        icon: String,
+        earnedAt: { type: Date, default: Date.now }
+      }
+    ],
+    isActive: {
+      type: Boolean,
+      default: true
+    },
+    refreshTokens: [
+      {
+        token: String,
+        expiresAt: Date
+      }
+    ]
+  },
+  {
+    timestamps: true, // Adds createdAt and updatedAt
+    toJSON: {
+      virtuals: true,
+      transform: function (doc, ret) {
+        ret.id = ret._id.toString();
+        delete ret.password;
+        delete ret.refreshTokens;
+        delete ret.__v;
+        return ret;
+      }
+    },
+    toObject: {
+      virtuals: true
     }
-  },
-  password: {
-    type: DataTypes.STRING(255),
-    allowNull: true, // null for Wikimedia accounts
-    validate: {
-      len: { args: [6, 255], msg: 'Password must be at least 6 characters' }
+  }
+);
+
+// Indexes
+userSchema.index({ country: 1 });
+userSchema.index({ points: -1 });
+userSchema.index({ wikimediaId: 1 });
+
+// Custom validation for local accounts
+userSchema.pre('validate', function () {
+  // Local accounts need email, password, and country
+  if (!this.wikimediaId && this.isNew) {
+    if (!this.email) {
+      throw new Error('Email is required for local accounts');
     }
-  },
-  country: {
-    type: DataTypes.STRING(100),
-    allowNull: true, // Wikimedia users choose it after first login
-    validate: {
-      notEmpty: { msg: 'Country is required' }
+    if (!this.password) {
+      throw new Error('Password is required for local accounts');
     }
-  },
-  wikimediaId: {
-    type: DataTypes.STRING(50), // the "sub" (central user id), stored as text
-    allowNull: true,
-    unique: true
-  },
-  wikimediaUsername: {
-    type: DataTypes.STRING(255),
-    allowNull: true
-  },
-  role: {
-    type: DataTypes.STRING(20),
-    allowNull: false,
-    defaultValue: 'contributor',
-    validate: {
-      isIn: { args: [['contributor', 'verifier', 'admin']], msg: 'Invalid role' }
+    if (!this.country) {
+      throw new Error('Country is required for local accounts');
     }
-  },
-  points: {
-    type: DataTypes.INTEGER,
-    allowNull: false,
-    defaultValue: 0
-  },
-  badges: jsonField('badges', []),
-  isActive: {
-    type: DataTypes.BOOLEAN,
-    allowNull: false,
-    defaultValue: true
-  },
-  refreshTokens: jsonField('refreshTokens', []),
-  ...timestampFields
-}, {
-  sequelize,
-  modelName: 'User',
-  tableName: 'users',
-    validate: {
-    // Local accounts need email, password and country. Wikimedia accounts don't.
-    localAccountFieldsRequired() {
-      if (!this.isNewRecord || this.wikimediaId) return;
-      if (!this.getDataValue('email')) throw new Error('Email is required');
-      if (!this.getDataValue('password')) throw new Error('Password is required');
-      if (!this.getDataValue('country')) throw new Error('Country is required');
-    }
-  },
-  defaultScope: {
-    attributes: { exclude: ['password'] }
-  },
-  scopes: {
-    // A named scope replaces the default scope, so this selects every column
-    // (including password). Listing password again would select it twice,
-    // which MariaDB rejects.
-    withPassword: {}
-  },
-  indexes: [
-    { fields: ['country'] },
-    { fields: ['points'] }
-  ]
+  }
 });
 
-const hashPassword = async (user) => {
-  if (user.changed('password') && user.getDataValue('password')) {
-    const salt = await bcrypt.genSalt(10);
-    user.setDataValue('password', await bcrypt.hash(user.getDataValue('password'), salt));
+// Hash password before saving
+userSchema.pre('save', async function () {
+  // Only hash if password is modified
+  if (!this.isModified('password') || !this.password) {
+    return;
   }
+
+  const salt = await bcrypt.genSalt(10);
+  this.password = await bcrypt.hash(this.password, salt);
+});
+
+// Instance method to compare password
+userSchema.methods.comparePassword = async function (candidatePassword) {
+  if (!candidatePassword) return false;
+  
+  // If password is not in the document, fetch it
+  let password = this.password;
+  if (!password) {
+    const user = await mongoose.model('User').findById(this._id).select('+password');
+    password = user?.password;
+  }
+  
+  if (!password) return false;
+  
+  return bcrypt.compare(candidatePassword, password);
 };
 
-User.beforeSave(hashPassword);
+// Instance method to get public profile
+userSchema.methods.getPublicProfile = function () {
+  return {
+    id: this._id.toString(),
+    username: this.username,
+    email: this.email,
+    country: this.country,
+    wikimediaUsername: this.wikimediaUsername,
+    role: this.role,
+    points: this.points,
+    badges: this.badges,
+    joinDate: this.createdAt,
+    isActive: this.isActive
+  };
+};
 
-// Badges need an earnedAt date, like the old Mongoose sub-schema default
-User.beforeSave((user) => {
-  if (user.changed('badges')) {
-    user.badges = user.badges.map((badge) => ({
-      ...badge,
-      earnedAt: badge.earnedAt || new Date().toISOString()
-    }));
-  }
-});
+const User = mongoose.model('User', userSchema);
 
 export default User;
