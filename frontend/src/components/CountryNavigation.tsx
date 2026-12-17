@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown, Globe } from 'lucide-react';
 import { Button } from './ui/button';
 import {
@@ -11,20 +11,17 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
 import { Badge } from './ui/badge';
-import { COUNTRIES, getCountryName, getCountryFlag } from '../lib/mock-data';
+import { COUNTRIES } from '../lib/mock-data';
 
 export const CountryNavigation: React.FC = () => {
-  const navigate = useNavigate();
-  const [selectedCountry, setSelectedCountry] = useState<string | null>(null);
+  const location = useLocation();
 
   // Get African countries (first 12 countries in the list)
   const africanCountries = COUNTRIES.slice(0, 12);
   const otherCountries = COUNTRIES.slice(12);
 
-  const handleCountrySelect = (countryCode: string) => {
-    setSelectedCountry(countryCode);
-    navigate(`/country/${countryCode}`);
-  };
+  const isCountryActive = (countryCode: string) =>
+    location.pathname === `/country/${countryCode}`;
 
   return (
     <div className="bg-muted/50 border-b">
@@ -38,15 +35,17 @@ export const CountryNavigation: React.FC = () => {
               {africanCountries.map((country) => (
                 <Button
                   key={country.code}
+                  asChild
                   variant="ghost"
                   size="sm"
-                  onClick={() => handleCountrySelect(country.code)}
                   className={`flex items-center space-x-1 px-2 py-1 text-xs whitespace-nowrap hover:bg-blue-100 transition-colors ${
-                    selectedCountry === country.code ? 'bg-blue-100 text-blue-800' : ''
+                    isCountryActive(country.code) ? 'bg-blue-100 text-blue-800' : ''
                   }`}
                 >
-                  <span aria-hidden="true">{country.flag}</span>
-                  <span>{country.name}</span>
+                  <Link to={`/country/${country.code}`}>
+                    <span aria-hidden="true">{country.flag}</span>
+                    <span>{country.name}</span>
+                  </Link>
                 </Button>
               ))}
             </div>
@@ -67,37 +66,41 @@ export const CountryNavigation: React.FC = () => {
               {africanCountries.map((country) => (
                 <DropdownMenuItem
                   key={country.code}
-                  onClick={() => handleCountrySelect(country.code)}
+                  asChild
                   className="flex items-center space-x-3 cursor-pointer"
                 >
-                  <span className="text-lg">{country.flag}</span>
-                  <div className="flex-1">
-                    <div className="font-medium">{country.name}</div>
-                    <div className="text-xs text-muted-foreground">{country.code}</div>
-                  </div>
-                  <Badge variant="secondary" className="text-xs">
-                    12 sources
-                  </Badge>
+                  <Link to={`/country/${country.code}`}>
+                    <span className="text-lg">{country.flag}</span>
+                    <div className="flex-1">
+                      <div className="font-medium">{country.name}</div>
+                      <div className="text-xs text-muted-foreground">{country.code}</div>
+                    </div>
+                    <Badge variant="secondary" className="text-xs">
+                      12 sources
+                    </Badge>
+                  </Link>
                 </DropdownMenuItem>
               ))}
-              
+
               <DropdownMenuSeparator />
               <DropdownMenuLabel>Other Countries</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {otherCountries.map((country) => (
                 <DropdownMenuItem
                   key={country.code}
-                  onClick={() => handleCountrySelect(country.code)}
+                  asChild
                   className="flex items-center space-x-3 cursor-pointer"
                 >
-                  <span className="text-lg">{country.flag}</span>
-                  <div className="flex-1">
-                    <div className="font-medium">{country.name}</div>
-                    <div className="text-xs text-muted-foreground">{country.code}</div>
-                  </div>
-                  <Badge variant="outline" className="text-xs">
-                    5 sources
-                  </Badge>
+                  <Link to={`/country/${country.code}`}>
+                    <span className="text-lg">{country.flag}</span>
+                    <div className="flex-1">
+                      <div className="font-medium">{country.name}</div>
+                      <div className="text-xs text-muted-foreground">{country.code}</div>
+                    </div>
+                    <Badge variant="outline" className="text-xs">
+                      5 sources
+                    </Badge>
+                  </Link>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -109,15 +112,17 @@ export const CountryNavigation: React.FC = () => {
           {africanCountries.map((country) => (
             <Button
               key={country.code}
+              asChild
               variant="ghost"
               size="sm"
-              onClick={() => handleCountrySelect(country.code)}
               className={`flex items-center space-x-1 px-3 py-1 text-xs whitespace-nowrap hover:bg-blue-100 transition-colors ${
-                selectedCountry === country.code ? 'bg-blue-100 text-blue-800' : ''
+                isCountryActive(country.code) ? 'bg-blue-100 text-blue-800' : ''
               }`}
             >
-              <span aria-hidden="true">{country.flag}</span>
-              <span>{country.name}</span>
+              <Link to={`/country/${country.code}`}>
+                <span aria-hidden="true">{country.flag}</span>
+                <span>{country.name}</span>
+              </Link>
             </Button>
           ))}
         </div>
