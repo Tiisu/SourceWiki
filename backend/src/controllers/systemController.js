@@ -1,19 +1,9 @@
-import { Op } from 'sequelize';
-import { sequelize } from '../config/database.js';
+import mongoose from 'mongoose';
 import User from '../models/User.js';
-import Submission, { includeSubmitter, includeVerifier } from '../models/Submission.js';
+import Submission from '../models/Submission.js';
 import CountryStats from '../models/CountryStats.js';
-import { paginate } from '../models/helpers.js';
-import { ErrorCodes } from '../utils/errorCodes.js';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-const daysAgo = (days) => new Date(Date.now() - days * DAY_MS);
-
-class SystemController {
-  // ============================================================================
-  // SYSTEM MONITORING & MAINTENANCE
-  // ============================================================================
-
+export default class SystemController {
   static async getSystemHealth(req, res, next) {
     try {
       const healthData = {
@@ -25,7 +15,11 @@ class SystemController {
 
       // Check database connectivity
       try {
-        await sequelize.authenticate();
+        if (mongoose.connection.readyState !== 1) {
+          healthData.status = 'unhealthy';
+          healthData.database = 'disconnected';
+          healthData.issues.push('Database connection failed');
+        }
       } catch (error) {
         healthData.status = 'unhealthy';
         healthData.database = 'disconnected';
@@ -33,28 +27,35 @@ class SystemController {
       }
 
       // Pending submissions older than 30 days
-      const oldPendingCount = await Submission.count({
-        where: { status: 'pending', createdAt: { [Op.lt]: daysAgo(30) } }
+      const thirtyDaysAgo = new Date();
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+      
+      const oldPendingCount = await Submission.countDocuments({
+        status: 'pending',
+        createdAt: { $lt: thirtyDaysAgo }
       });
-
+      
       if (oldPendingCount > 0) {
         healthData.issues.push(`${oldPendingCount} submissions pending for over 30 days`);
       }
 
       // Countries with submissions but no verifiers
-      const countriesWithoutVerifiers = await CountryStats.count({
-        where: { activeVerifiers: 0, totalSubmissions: { [Op.gt]: 0 } }
+      const countriesWithoutVerifiers = await CountryStats.countDocuments({
+        activeVerifiers: 0,
+        totalSubmissions: { $gt: 0 }
       });
-
+      
       if (countriesWithoutVerifiers > 0) {
         healthData.issues.push(`${countriesWithoutVerifiers} countries with submissions but no verifiers`);
       }
 
       // Admins active in the last 30 days
-      const activeAdmins = await User.count({
-        where: { role: 'admin', isActive: true, updatedAt: { [Op.gt]: daysAgo(30) } }
+      const activeAdmins = await User.countDocuments({
+        role: 'admin',
+        isActive: true,
+        updatedAt: { $gt: thirtyDaysAgo }
       });
-
+      
       if (activeAdmins === 0) {
         healthData.issues.push('No active admins in the last 30 days');
       }
@@ -69,61 +70,8 @@ class SystemController {
       res.status(503).json({
         status: 'unhealthy',
         timestamp: new Date(),
-        error: 'Health check failed',
-        errorCode: ErrorCodes.SERVICE_UNAVAILABLE
+        error: 'Health check failed'
       });
-    }
-  }
-
-  static async getSystemLogs(req, res, next) {
-    try {
-      const { page, limit, offset } = paginate(req.query, 50);
-
-      const where = {};
-      const createdAt = {};
-      if (req.query.startDate) createdAt[Op.gte] = new Date(req.query.startDate);
-      if (req.query.endDate) createdAt[Op.lte] = new Date(req.query.endDate);
-      if (Reflect.ownKeys(createdAt).length > 0) where.createdAt = createdAt;
-
-      // Recent submission activity, presented as logs
-      const recentActivities = await Submission.findAll({
-        where,
-        attributes: ['id', 'title', 'status', 'createdAt', 'verifiedAt', 'country', 'submitter', 'verifier'],
-        include: [
-          includeSubmitter(['username', 'email', 'country']),
-          includeVerifier(['username', 'email', 'country'])
-        ],
-        order: [['createdAt', 'DESC']],
-        offset,
-        limit
-      });
-
-      const logs = recentActivities.map((submission) => ({
-        timestamp: submission.createdAt,
-        level: 'info',
-        action: 'submission_created',
-        details: {
-          submissionId: submission.id,
-          title: submission.title,
-          country: submission.country,
-          status: submission.status,
-          submitter: submission.submitterUser?.username,
-          verifier: submission.verifierUser?.username,
-          verifiedAt: submission.verifiedAt
-        }
-      }));
-
-      res.json({
-        logs,
-        pagination: {
-          current: page,
-          pages: Math.ceil(logs.length / limit),
-          total: logs.length,
-          limit
-        }
-      });
-    } catch (error) {
-      next(error);
     }
   }
 
@@ -137,12 +85,12 @@ class SystemController {
         totalCountries,
         activeCountries
       ] = await Promise.all([
-        User.count(),
-        User.count({ where: { isActive: true } }),
-        Submission.count(),
-        Submission.count({ where: { status: 'pending' } }),
-        CountryStats.count(),
-        CountryStats.count({ where: { totalSubmissions: { [Op.gt]: 0 } } })
+        User.countDocuments(),
+        User.countDocuments({ isActive: true }),
+        Submission.countDocuments(),
+        Submission.countDocuments({ status: 'pending' }),
+        CountryStats.countDocuments(),
+        CountryStats.countDocuments({ totalSubmissions: { $gt: 0 } })
       ]);
 
       res.json({
@@ -172,6 +120,64 @@ class SystemController {
     }
   }
 
+  static async getSystemLogs(req, res, next) {
+    try {
+      const page = parseInt(req.query.page) || 1;
+      const limit = parseInt(req.query.limit) || 50;
+      const skip = (page - 1) * limit;
+      
+      const filter = {};
+      if (req.query.startDate || req.query.endDate) {
+        filter.createdAt = {};
+        if (req.query.startDate) filter.createdAt.$gte = new Date(req.query.startDate);
+        if (req.query.endDate) filter.createdAt.$lte = new Date(req.query.endDate);
+      }
+
+      // Recent submission activity, presented as logs
+      const [recentActivities, total] = await Promise.all([
+        Submission.find(filter)
+          .select('id title status createdAt verificationDate countryCode userId verifiedBy')
+          .populate('userId', 'username email country')
+          .populate('verifiedBy', 'username email country')
+          .sort({ createdAt: -1 })
+          .skip(skip)
+          .limit(limit)
+          .lean(),
+        Submission.countDocuments(filter)
+      ]);
+
+      const logs = recentActivities.map((submission) => ({
+        timestamp: submission.createdAt,
+        level: 'info',
+        action: 'submission_created',
+        details: {
+          submissionId: submission.id || submission._id,
+          title: submission.title,
+          country: submission.countryCode,
+          status: submission.status,
+          submitter: submission.userId?.username,
+          verifier: submission.verifiedBy?.username,
+          verifiedAt: submission.verificationDate
+        }
+      }));
+
+      res.json({
+        success: true,
+        data: {
+          logs,
+          pagination: {
+            current: page,
+            pages: Math.ceil(total / limit),
+            total,
+            limit
+          }
+        }
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async maintainDatabase(req, res, next) {
     try {
       const results = {
@@ -180,32 +186,29 @@ class SystemController {
       };
 
       // Update all country statistics
-      const countries = await CountryStats.findAll();
+      const countries = await CountryStats.find();
       for (const country of countries) {
         await country.updateStats();
         results.operations.push(`Updated stats for ${country.countryName}`);
       }
 
       // Clean up refresh tokens older than 7 days
-      const cutoff = daysAgo(7);
-      const users = await User.findAll({ attributes: ['id', 'refreshTokens'] });
-      let cleaned = 0;
-      for (const user of users) {
-        const kept = user.refreshTokens.filter((t) => new Date(t.createdAt) >= cutoff);
-        if (kept.length !== user.refreshTokens.length) {
-          user.refreshTokens = kept;
-          await user.save({ fields: ['refreshTokens'] });
-          cleaned += 1;
-        }
-      }
+      const cutoffDate = new Date();
+      cutoffDate.setDate(cutoffDate.getDate() - 7);
+      
+      const result = await User.updateMany(
+        { 'refreshTokens.createdAt': { $lt: cutoffDate } },
+        { $pull: { refreshTokens: { createdAt: { $lt: cutoffDate } } } }
+      );
 
-      if (cleaned > 0) {
-        results.operations.push(`Cleaned up refresh tokens for ${cleaned} users`);
+      if (result.modifiedCount > 0) {
+        results.operations.push(`Cleaned up old refresh tokens for ${result.modifiedCount} users`);
       }
 
       res.json({
+        success: true,
         message: 'Database maintenance completed',
-        results
+        data: results
       });
     } catch (error) {
       next(error);
@@ -214,17 +217,32 @@ class SystemController {
 
   static async backupDatabase(req, res, next) {
     try {
-      // Placeholder only: no backup is actually performed.
+      // Note: Actual MongoDB backups should be done via mongodump or MongoDB Atlas automated backups
+      // This endpoint provides information on backup recommendations
       res.json({
+        success: true,
         timestamp: new Date(),
-        status: 'initiated',
-        message: 'Database backup process started',
-        backupId: `backup_${Date.now()}`
+        status: 'info',
+        message: 'For MongoDB backups, use one of the following methods',
+        recommendations: [
+          {
+            method: 'mongodump',
+            command: 'mongodump --uri="mongodb://localhost:27017/sourcewiki" --out=/backup/path',
+            description: 'Command-line backup utility for MongoDB'
+          },
+          {
+            method: 'MongoDB Atlas',
+            description: 'Automated continuous backups with point-in-time recovery (if using Atlas)'
+          },
+          {
+            method: 'File System Snapshot',
+            description: 'Take a snapshot of the MongoDB data directory when database is stopped'
+          }
+        ],
+        note: 'For production, configure automated backups through MongoDB Atlas or scheduled mongodump tasks'
       });
     } catch (error) {
       next(error);
     }
   }
 }
-
-export default SystemController;

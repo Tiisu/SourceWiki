@@ -1,38 +1,51 @@
-import { fn, col, literal } from 'sequelize';
-
-/** SUM(CASE WHEN column = value THEN 1 ELSE 0 END) AS value */
-export const countWhen = (column, value, alias = value) =>
-  [fn('SUM', literal(`CASE WHEN ${column} = '${value}' THEN 1 ELSE 0 END`)), alias];
-
-/** total / approved / pending / rejected counts, as numbers. */
-export const STATUS_COUNT_ATTRIBUTES = [
-  [fn('COUNT', col('id')), 'total'],
-  countWhen('status', 'approved'),
-  countWhen('status', 'pending'),
-  countWhen('status', 'rejected')
-];
-
-export const toStatusCounts = (row) => ({
-  total: Number(row?.total) || 0,
-  approved: Number(row?.approved) || 0,
-  pending: Number(row?.pending) || 0,
-  rejected: Number(row?.rejected) || 0
-});
+// MongoDB/Mongoose query helpers
 
 /**
- * GROUP BY `column` with a count, returned in the Mongo aggregate shape
+ * Convert aggregation results to status counts format
+ */
+export const toStatusCounts = (rows) => {
+  const counts = {
+    total: 0,
+    approved: 0,
+    pending: 0,
+    rejected: 0
+  };
+
+  if (Array.isArray(rows)) {
+    for (const row of rows) {
+      const status = row._id;
+      const count = row.count || 0;
+      
+      if (status === 'approved') counts.approved = count;
+      else if (status === 'pending') counts.pending = count;
+      else if (status === 'rejected') counts.rejected = count;
+      
+      counts.total += count;
+    }
+  }
+
+  return counts;
+};
+
+/**
+ * GROUP BY `field` with a count, returned in MongoDB aggregate shape
  * [{ _id: value, count }], sorted by count (desc) unless `order` is false.
  */
-export const countBy = async (model, column, { where = {}, limit, order = true } = {}) => {
-  const rows = await model.findAll({
-    where,
-    attributes: [column, [fn('COUNT', col('id')), 'count']],
-    group: [column],
-    ...(order && { order: [[literal('count'), 'DESC']] }),
-    ...(limit && { limit }),
-    raw: true
-  });
-  return rows.map((row) => ({ _id: row[column], count: Number(row.count) }));
+export const countBy = async (model, field, { where = {}, limit, order = true } = {}) => {
+  const pipeline = [
+    { $match: where },
+    { $group: { _id: `$${field}`, count: { $sum: 1 } } }
+  ];
+
+  if (order) {
+    pipeline.push({ $sort: { count: -1 } });
+  }
+
+  if (limit) {
+    pipeline.push({ $limit: limit });
+  }
+
+  return model.aggregate(pipeline);
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -42,7 +55,6 @@ export const dayKey = (date) => new Date(date).toISOString().slice(0, 10);
 
 /**
  * Summarise how long reviewed submissions took to verify, in days.
- * Done in JS so it works the same on every SQL dialect.
  */
 export const verificationSpeed = (submissions) => {
   const days = submissions
@@ -50,6 +62,7 @@ export const verificationSpeed = (submissions) => {
     .map((s) => (new Date(s.verifiedAt) - new Date(s.createdAt)) / DAY_MS);
 
   if (days.length === 0) return null;
+  
   return {
     avgDays: days.reduce((a, b) => a + b, 0) / days.length,
     minDays: Math.min(...days),

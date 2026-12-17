@@ -1,143 +1,112 @@
-import { Op, fn, col } from 'sequelize';
 import User from '../models/User.js';
 import Submission from '../models/Submission.js';
 import CountryStats from '../models/CountryStats.js';
-import { countWhen, countBy, dayKey, verificationSpeed } from '../models/queries.js';
 import AppError from '../utils/AppError.js';
 import { ErrorCodes } from '../utils/errorCodes.js';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+export default class ReportsController {
+  static async getOverallStats(req, res, next) {
+    try {
+      const [
+        totalUsers,
+        totalSubmissions,
+        approvedSubmissions,
+        pendingSubmissions,
+        rejectedSubmissions,
+        totalCountries
+      ] = await Promise.all([
+        User.countDocuments(),
+        Submission.countDocuments(),
+        Submission.countDocuments({ status: 'approved' }),
+        Submission.countDocuments({ status: 'pending' }),
+        Submission.countDocuments({ status: 'rejected' }),
+        CountryStats.countDocuments()
+      ]);
 
-const dateRange = (query) => ({
-  startDate: query.startDate ? new Date(query.startDate) : new Date(Date.now() - 30 * DAY_MS),
-  endDate: query.endDate ? new Date(query.endDate) : new Date()
-});
-
-const approvalRate = (approved, total) => (total ? Math.round((approved / total) * 100) : 0);
-
-/** Counts by status for a filter: { total, approved, rejected, pending }. */
-const statusCounts = async (where) => {
-  const rows = await countBy(Submission, 'status', { where, order: false });
-  const byStatus = Object.fromEntries(rows.map(({ _id, count }) => [_id, count]));
-  return {
-    total: rows.reduce((sum, { count }) => sum + count, 0),
-    approved: byStatus.approved || 0,
-    rejected: byStatus.rejected || 0,
-    pending: byStatus.pending || 0
-  };
-};
-
-/** Submissions per day: [{ _id: { date }, count }], oldest first. */
-const timeline = async (where) => {
-  const rows = await Submission.findAll({ where, attributes: ['createdAt'], raw: true });
-  const perDay = new Map();
-  for (const { createdAt } of rows) {
-    const date = dayKey(createdAt);
-    perDay.set(date, (perDay.get(date) || 0) + 1);
+      res.json({
+        success: true,
+        data: {
+          totalUsers,
+          totalSubmissions,
+          approvedSubmissions,
+          pendingSubmissions,
+          rejectedSubmissions,
+          totalCountries,
+          approvalRate: totalSubmissions > 0 
+            ? ((approvedSubmissions / totalSubmissions) * 100).toFixed(2) 
+            : 0
+        }
+      });
+    } catch (error) {
+      next(error);
+    }
   }
-  return [...perDay.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, count]) => ({ _id: { date }, count }));
-};
-
-class ReportsController {
-  // ============================================================================
-  // REPORTS GENERATION
-  // ============================================================================
 
   static async getOverviewReport(req, res, next) {
     try {
-      const { startDate, endDate } = dateRange(req.query);
-      const country = req.query.country;
+      const { startDate, endDate } = req.query;
+      const dateFilter = {};
+      
+      if (startDate) dateFilter.$gte = new Date(startDate);
+      if (endDate) dateFilter.$lte = new Date(endDate);
 
-      const submissionWhere = { createdAt: { [Op.between]: [startDate, endDate] } };
-      const userWhere = { createdAt: { [Op.between]: [startDate, endDate] } };
-      if (country) {
-        submissionWhere.country = country;
-        userWhere.country = country;
-      }
+      const matchStage = Object.keys(dateFilter).length > 0 
+        ? { $match: { createdAt: dateFilter } } 
+        : null;
 
-      const [
-        counts,
-        newUsers,
-        byCountry,
-        submissionsByCategory,
-        contributorRows,
-        reviewed
-      ] = await Promise.all([
-        statusCounts(submissionWhere),
-        User.count({ where: userWhere }),
-        Submission.findAll({
-          where: submissionWhere,
-          attributes: ['country', [fn('COUNT', col('id')), 'submissions'], countWhen('status', 'approved')],
-          group: ['country'],
-          raw: true
-        }),
-        countBy(Submission, 'category', { where: submissionWhere, order: false }),
-        Submission.findAll({
-          where: submissionWhere,
-          attributes: ['submitter', [fn('COUNT', col('id')), 'submissions'], countWhen('status', 'approved')],
-          group: ['submitter'],
-          raw: true
-        }),
-        Submission.findAll({
-          where: { ...submissionWhere, status: ['approved', 'rejected'], verifiedAt: { [Op.ne]: null } },
-          attributes: ['status', 'createdAt', 'verifiedAt'],
-          raw: true
-        })
+      const submissionTrends = await Submission.aggregate([
+        ...(matchStage ? [matchStage] : []),
+        {
+          $group: {
+            _id: {
+              year: { $year: '$createdAt' },
+              month: { $month: '$createdAt' },
+              day: { $dayOfMonth: '$createdAt' }
+            },
+            count: { $sum: 1 }
+          }
+        },
+        { $sort: { '_id.year': 1, '_id.month': 1, '_id.day': 1 } }
       ]);
 
-      const bySubmissionsDesc = (a, b) => b.submissions - a.submissions;
+      const topCountries = await Submission.aggregate([
+        ...(matchStage ? [matchStage] : []),
+        { $group: { _id: '$countryCode', count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 10 }
+      ]);
 
-      const topCountries = byCountry
-        .map((row) => ({ _id: row.country, submissions: Number(row.submissions), approved: Number(row.approved) || 0 }))
-        .sort(bySubmissionsDesc)
-        .slice(0, 10);
-
-      const topContributorStats = contributorRows
-        .map((row) => ({ _id: row.submitter, submissions: Number(row.submissions), approved: Number(row.approved) || 0 }))
-        .sort(bySubmissionsDesc)
-        .slice(0, 10);
-
-      const contributorUsers = topContributorStats.length
-        ? await User.findAll({
-            where: { id: topContributorStats.map((c) => c._id) },
-            attributes: ['id', 'username', 'country']
-          })
-        : [];
-      const usersById = new Map(contributorUsers.map((user) => [String(user.id), user]));
-
-      const topContributors = topContributorStats.map((c) => {
-        const user = usersById.get(String(c._id));
-        return { ...c, username: user?.username, country: user?.country };
-      });
-
-      const speed = verificationSpeed(reviewed);
+      const topContributors = await Submission.aggregate([
+        ...(matchStage ? [matchStage] : []),
+        { $group: { _id: '$userId', count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 10 },
+        {
+          $lookup: {
+            from: 'users',
+            localField: '_id',
+            foreignField: '_id',
+            as: 'user'
+          }
+        },
+        { $unwind: '$user' },
+        {
+          $project: {
+            userId: '$_id',
+            username: '$user.username',
+            email: '$user.email',
+            count: 1
+          }
+        }
+      ]);
 
       res.json({
-        period: {
-          startDate,
-          endDate,
-          country: country || 'all'
-        },
-        summary: {
-          totalSubmissions: counts.total,
-          approvedSubmissions: counts.approved,
-          rejectedSubmissions: counts.rejected,
-          pendingSubmissions: counts.pending,
-          newUsers,
-          activeCountries: byCountry.length,
-          approvalRate: approvalRate(counts.approved, counts.total)
-        },
-        breakdown: {
-          byCategory: submissionsByCategory,
-          byCountry: topCountries,
-          topContributors,
-          verificationSpeed: speed
-            ? { _id: null, avgDays: speed.avgDays, minDays: speed.minDays, maxDays: speed.maxDays, totalProcessed: speed.total }
-            : { avgDays: 0, minDays: 0, maxDays: 0, totalProcessed: 0 }
-        },
-        generated: new Date()
+        success: true,
+        data: {
+          submissionTrends,
+          topCountries,
+          topContributors
+        }
       });
     } catch (error) {
       next(error);
@@ -146,55 +115,56 @@ class ReportsController {
 
   static async getCountryReport(req, res, next) {
     try {
-      const countryCode = req.params.country?.toUpperCase();
-      const { startDate, endDate } = dateRange(req.query);
+      const { countryCode } = req.params;
 
-      if (!countryCode) {
-        return next(new AppError('Country code is required', 400, ErrorCodes.INVALID_INPUT));
+      const country = await CountryStats.findOne({ countryCode });
+      
+      if (!country) {
+        throw new AppError('Country not found', 404, ErrorCodes.COUNTRY_NOT_FOUND);
       }
 
-      const where = {
-        country: countryCode,
-        createdAt: { [Op.between]: [startDate, endDate] }
-      };
+      const submissions = await Submission.find({ countryCode })
+        .populate('userId', 'username email')
+        .populate('verifiedBy', 'username')
+        .sort({ createdAt: -1 })
+        .lean();
 
-      const [countryStats, counts, contributors, verifiers, byCategory, timelineData] = await Promise.all([
-        CountryStats.findOne({ where: { countryCode } }),
-        statusCounts(where),
-        User.count({ where: { country: countryCode, role: 'contributor', isActive: true } }),
-        User.count({ where: { country: countryCode, role: 'verifier', isActive: true } }),
-        countBy(Submission, 'category', { where, order: false }),
-        timeline(where)
+      const statusBreakdown = await Submission.aggregate([
+        { $match: { countryCode } },
+        { $group: { _id: '$status', count: { $sum: 1 } } }
       ]);
 
-      if (!countryStats) {
-        return next(new AppError('Country statistics not found', 404, ErrorCodes.RESOURCE_NOT_FOUND));
-      }
+      const topContributors = await Submission.aggregate([
+        { $match: { countryCode } },
+        { $group: { _id: '$userId', count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 5 },
+        {
+          $lookup: {
+            from: 'users',
+            localField: '_id',
+            foreignField: '_id',
+            as: 'user'
+          }
+        },
+        { $unwind: '$user' },
+        {
+          $project: {
+            userId: '$_id',
+            username: '$user.username',
+            count: 1
+          }
+        }
+      ]);
 
       res.json({
-        country: {
-          code: countryCode,
-          name: countryStats.countryName
-        },
-        period: {
-          startDate,
-          endDate
-        },
-        summary: {
-          totalSubmissions: counts.total,
-          approvedSubmissions: counts.approved,
-          rejectedSubmissions: counts.rejected,
-          pendingSubmissions: counts.pending,
-          contributors,
-          verifiers,
-          approvalRate: approvalRate(counts.approved, counts.total)
-        },
-        breakdown: {
-          byCategory,
-          timeline: timelineData
-        },
-        currentStats: countryStats.statistics,
-        generated: new Date()
+        success: true,
+        data: {
+          country,
+          submissions,
+          statusBreakdown,
+          topContributors
+        }
       });
     } catch (error) {
       next(error);
@@ -204,55 +174,318 @@ class ReportsController {
   static async getUserReport(req, res, next) {
     try {
       const { userId } = req.params;
-      const { startDate, endDate } = dateRange(req.query);
 
-      const user = await User.findByPk(userId);
+      const user = await User.findById(userId).select('-password');
+      
       if (!user) {
-        return next(new AppError('User not found', 404, ErrorCodes.RESOURCE_NOT_FOUND));
+        throw new AppError('User not found', 404, ErrorCodes.USER_NOT_FOUND);
       }
 
-      const where = {
-        submitter: user.id,
-        createdAt: { [Op.between]: [startDate, endDate] }
-      };
+      const submissions = await Submission.find({ userId })
+        .populate('verifiedBy', 'username')
+        .sort({ createdAt: -1 })
+        .lean();
 
-      const [counts, byCategory, timelineData] = await Promise.all([
-        statusCounts(where),
-        countBy(Submission, 'category', { where, order: false }),
-        timeline(where)
+      const stats = await Submission.aggregate([
+        { $match: { userId: user._id } },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: 1 },
+            approved: {
+              $sum: { $cond: [{ $eq: ['$status', 'approved'] }, 1, 0] }
+            },
+            pending: {
+              $sum: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] }
+            },
+            rejected: {
+              $sum: { $cond: [{ $eq: ['$status', 'rejected'] }, 1, 0] }
+            }
+          }
+        }
       ]);
 
+      const countriesContributed = await Submission.distinct('countryCode', { userId });
+
       res.json({
-        user: {
-          id: user.id,
-          username: user.username,
-          country: user.country,
-          role: user.role,
-          joinDate: user.createdAt,
-          points: user.points,
-          badges: user.badges
-        },
-        period: {
-          startDate,
-          endDate
-        },
-        summary: {
-          totalSubmissions: counts.total,
-          approvedSubmissions: counts.approved,
-          rejectedSubmissions: counts.rejected,
-          pendingSubmissions: counts.pending,
-          approvalRate: approvalRate(counts.approved, counts.total)
-        },
-        breakdown: {
-          byCategory,
-          timeline: timelineData
-        },
-        generated: new Date()
+        success: true,
+        data: {
+          user,
+          submissions,
+          stats: stats[0] || { total: 0, approved: 0, pending: 0, rejected: 0 },
+          countriesContributed: countriesContributed.length
+        }
       });
     } catch (error) {
       next(error);
     }
   }
-}
 
-export default ReportsController;
+  static async getCountryComparison(req, res, next) {
+    try {
+      const { countries } = req.query; // comma-separated country codes
+      
+      if (!countries) {
+        throw new AppError('Please provide country codes to compare', 400, ErrorCodes.VALIDATION_ERROR);
+      }
+
+      const countryCodes = countries.split(',').map(c => c.trim());
+
+      const comparison = await CountryStats.find({
+        countryCode: { $in: countryCodes }
+      }).lean();
+
+      const submissionStats = await Submission.aggregate([
+        { $match: { countryCode: { $in: countryCodes } } },
+        {
+          $group: {
+            _id: {
+              countryCode: '$countryCode',
+              status: '$status'
+            },
+            count: { $sum: 1 }
+          }
+        }
+      ]);
+
+      res.json({
+        success: true,
+        data: {
+          comparison,
+          submissionStats
+        }
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async getTrendAnalysis(req, res, next) {
+    try {
+      const { startDate, endDate, granularity = 'day' } = req.query;
+      const dateFilter = {};
+      
+      if (startDate) dateFilter.$gte = new Date(startDate);
+      if (endDate) dateFilter.$lte = new Date(endDate);
+
+      let groupBy;
+      switch (granularity) {
+        case 'month':
+          groupBy = {
+            year: { $year: '$createdAt' },
+            month: { $month: '$createdAt' }
+          };
+          break;
+        case 'week':
+          groupBy = {
+            year: { $year: '$createdAt' },
+            week: { $week: '$createdAt' }
+          };
+          break;
+        default: // day
+          groupBy = {
+            year: { $year: '$createdAt' },
+            month: { $month: '$createdAt' },
+            day: { $dayOfMonth: '$createdAt' }
+          };
+      }
+
+      const trends = await Submission.aggregate([
+        ...(Object.keys(dateFilter).length > 0 ? [{ $match: { createdAt: dateFilter } }] : []),
+        {
+          $group: {
+            _id: groupBy,
+            total: { $sum: 1 },
+            approved: {
+              $sum: { $cond: [{ $eq: ['$status', 'approved'] }, 1, 0] }
+            },
+            rejected: {
+              $sum: { $cond: [{ $eq: ['$status', 'rejected'] }, 1, 0] }
+            },
+            pending: {
+              $sum: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] }
+            }
+          }
+        },
+        { $sort: { '_id.year': 1, '_id.month': 1, '_id.day': 1 } }
+      ]);
+
+      res.json({
+        success: true,
+        data: { trends }
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async getVerifierPerformance(req, res, next) {
+    try {
+      const { startDate, endDate } = req.query;
+      const dateFilter = {};
+      
+      if (startDate) dateFilter.$gte = new Date(startDate);
+      if (endDate) dateFilter.$lte = new Date(endDate);
+
+      const performance = await Submission.aggregate([
+        {
+          $match: {
+            verifiedBy: { $ne: null },
+            ...(Object.keys(dateFilter).length > 0 ? { verificationDate: dateFilter } : {})
+          }
+        },
+        {
+          $group: {
+            _id: '$verifiedBy',
+            totalVerified: { $sum: 1 },
+            approved: {
+              $sum: { $cond: [{ $eq: ['$status', 'approved'] }, 1, 0] }
+            },
+            rejected: {
+              $sum: { $cond: [{ $eq: ['$status', 'rejected'] }, 1, 0] }
+            }
+          }
+        },
+        {
+          $lookup: {
+            from: 'users',
+            localField: '_id',
+            foreignField: '_id',
+            as: 'verifier'
+          }
+        },
+        { $unwind: '$verifier' },
+        {
+          $project: {
+            verifierId: '$_id',
+            username: '$verifier.username',
+            email: '$verifier.email',
+            totalVerified: 1,
+            approved: 1,
+            rejected: 1,
+            approvalRate: {
+              $multiply: [
+                { $divide: ['$approved', '$totalVerified'] },
+                100
+              ]
+            }
+          }
+        },
+        { $sort: { totalVerified: -1 } }
+      ]);
+
+      res.json({
+        success: true,
+        data: { performance }
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async getUserActivity(req, res, next) {
+    try {
+      const { startDate, endDate } = req.query;
+      const dateFilter = {};
+      
+      if (startDate) dateFilter.$gte = new Date(startDate);
+      if (endDate) dateFilter.$lte = new Date(endDate);
+
+      const activity = await Submission.aggregate([
+        ...(Object.keys(dateFilter).length > 0 ? [{ $match: { createdAt: dateFilter } }] : []),
+        {
+          $group: {
+            _id: '$userId',
+            totalSubmissions: { $sum: 1 },
+            approved: {
+              $sum: { $cond: [{ $eq: ['$status', 'approved'] }, 1, 0] }
+            },
+            rejected: {
+              $sum: { $cond: [{ $eq: ['$status', 'rejected'] }, 1, 0] }
+            },
+            pending: {
+              $sum: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] }
+            },
+            countriesContributed: { $addToSet: '$countryCode' }
+          }
+        },
+        {
+          $lookup: {
+            from: 'users',
+            localField: '_id',
+            foreignField: '_id',
+            as: 'user'
+          }
+        },
+        { $unwind: '$user' },
+        {
+          $project: {
+            userId: '$_id',
+            username: '$user.username',
+            email: '$user.email',
+            totalSubmissions: 1,
+            approved: 1,
+            rejected: 1,
+            pending: 1,
+            countriesCount: { $size: '$countriesContributed' },
+            successRate: {
+              $multiply: [
+                { $divide: ['$approved', '$totalSubmissions'] },
+                100
+              ]
+            }
+          }
+        },
+        { $sort: { totalSubmissions: -1 } }
+      ]);
+
+      res.json({
+        success: true,
+        data: { activity }
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async exportReport(req, res, next) {
+    try {
+      const { type, format = 'json' } = req.query;
+
+      let data;
+      
+      switch (type) {
+        case 'overall':
+          data = await ReportsController.getOverallStats(req, res, next);
+          break;
+        case 'countries':
+          data = await CountryStats.find().lean();
+          break;
+        case 'users':
+          data = await User.find().select('-password').lean();
+          break;
+        case 'submissions':
+          data = await Submission.find()
+            .populate('userId', 'username email')
+            .populate('verifiedBy', 'username')
+            .lean();
+          break;
+        default:
+          throw new AppError('Invalid report type', 400, ErrorCodes.VALIDATION_ERROR);
+      }
+
+      // For now, only JSON export is supported
+      // CSV and other formats could be added with libraries like json2csv
+      if (format === 'json') {
+        res.json({
+          success: true,
+          data
+        });
+      } else {
+        throw new AppError('Only JSON format is currently supported', 400, ErrorCodes.VALIDATION_ERROR);
+      }
+    } catch (error) {
+      next(error);
+    }
+  }
+}

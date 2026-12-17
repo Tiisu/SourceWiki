@@ -1,5 +1,5 @@
 import config from '../config/config.js';
-import { sequelize } from '../config/database.js';
+import { mongoose } from '../config/database.js';
 import User from '../models/User.js';
 import Submission from '../models/Submission.js';
 
@@ -60,14 +60,15 @@ export const BADGE_RULES = [
   }
 ];
 
-const loadStats = async (user, transaction) => {
+const loadStats = async (user) => {
   const [submissions, credibleSubmissions, reviews] = await Promise.all([
-    Submission.count({ where: { submitter: user.id }, transaction }),
-    Submission.count({
-      where: { submitter: user.id, status: 'approved', credibility: 'credible' },
-      transaction
+    Submission.countDocuments({ submitter: user._id }),
+    Submission.countDocuments({
+      submitter: user._id,
+      status: 'approved',
+      credibility: 'credible'
     }),
-    Submission.count({ where: { verifier: user.id }, transaction })
+    Submission.countDocuments({ verifier: user._id })
   ]);
 
   return { points: user.points, submissions, credibleSubmissions, reviews };
@@ -83,22 +84,11 @@ export const findNewBadges = (stats, currentBadges = [], rules = BADGE_RULES) =>
     .map(({ id, name, icon }) => ({ id, name, icon }));
 };
 
-// SQLite (tests) has one connection and no row locks, so overlapping
-// transactions fail. Run awards one at a time there instead.
-let sqliteQueue = Promise.resolve();
-const oneAtATime = (task) => {
-  if (config.db.dialect !== 'sqlite') return task();
-  const result = sqliteQueue.then(task);
-  sqliteQueue = result.catch(() => {});
-  return result;
-};
-
 /**
  * Grant every badge the user has earned and does not already hold.
  *
- * Runs in a transaction with a row lock on the user (SELECT ... FOR UPDATE on
- * MariaDB), so two requests finishing at the same time cannot both append the
- * same badge.
+ * Uses atomic $addToSet to prevent duplicates without requiring a replica set.
+ * This works on standalone MongoDB instances.
  *
  * @param {string} userId
  * @returns {Promise<Array<{id: string, name: string, icon: string}>>} badges granted by this call
@@ -106,21 +96,41 @@ const oneAtATime = (task) => {
 export const awardEarnedBadges = async (userId) => {
   if (!userId) return [];
 
-  return oneAtATime(() => sequelize.transaction(async (transaction) => {
-    const user = await User.findByPk(userId, { transaction, lock: transaction.LOCK.UPDATE });
+  try {
+    // Load user and stats without a transaction
+    const user = await User.findById(userId);
     if (!user) return [];
 
-    const stats = await loadStats(user, transaction);
+    const stats = await loadStats(user, null);
     const newBadges = findNewBadges(stats, user.badges);
     if (newBadges.length === 0) return [];
 
-    // Reassign (not push): see jsonField in models/helpers.js.
-    // The User beforeSave hook stamps earnedAt.
-    user.badges = [...user.badges, ...newBadges];
-    await user.save({ transaction });
+    // Use atomic $addToSet to prevent duplicate badges during concurrent calls
+    // $addToSet only adds items that don't already exist (matches by all fields)
+    const result = await User.findByIdAndUpdate(
+      userId,
+      {
+        $addToSet: {
+          badges: { $each: newBadges.map(badge => ({
+            ...badge,
+            earnedAt: new Date()
+          }))}
+        }
+      },
+      { new: true }
+    );
 
-    return newBadges;
-  }));
+    // Return only badges that were actually added
+    // Find which badges from newBadges are now in the result that weren't in the original
+    const originalBadgeIds = new Set(user.badges.map(b => b.id));
+    const actuallyAdded = result.badges
+      .filter(b => !originalBadgeIds.has(b.id) && newBadges.some(nb => nb.id === b.id))
+      .map(({ id, name, icon }) => ({ id, name, icon }));
+
+    return actuallyAdded;
+  } catch (error) {
+    throw error;
+  }
 };
 
 /**

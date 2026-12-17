@@ -1,7 +1,6 @@
 import User from '../models/User.js';
 import Submission from '../models/Submission.js';
 import { paginate, searchAny } from '../models/helpers.js';
-import { STATUS_COUNT_ATTRIBUTES, toStatusCounts } from '../models/queries.js';
 import AppError from '../utils/AppError.js';
 import { ErrorCodes } from '../utils/errorCodes.js';
 import cacheService from '../services/cacheService.js';
@@ -13,21 +12,37 @@ const notFound = (next) => next(new AppError('User not found', 404, ErrorCodes.R
 // @access  Public
 export const getUserProfile = async (req, res, next) => {
   try {
-    const user = await User.findByPk(req.params.id);
+    const user = await User.findById(req.params.id);
 
     if (!user) return notFound(next);
 
     // Get user's submission stats
-    const [row] = await Submission.findAll({
-      where: { submitter: user.id },
-      attributes: STATUS_COUNT_ATTRIBUTES,
-      raw: true
+    const stats = await Submission.aggregate([
+      { $match: { submitter: user._id } },
+      {
+        $group: {
+          _id: '$status',
+          count: { $sum: 1 }
+        }
+      }
+    ]);
+
+    const statusCounts = {
+      total: 0,
+      approved: 0,
+      pending: 0,
+      rejected: 0
+    };
+
+    stats.forEach(({ _id, count }) => {
+      if (_id) statusCounts[_id] = count;
+      statusCounts.total += count;
     });
 
     res.status(200).json({
       success: true,
       user: user.getPublicProfile(),
-      stats: toStatusCounts(row)
+      stats: statusCounts
     });
   } catch (error) {
     next(error);
@@ -39,85 +54,24 @@ export const getUserProfile = async (req, res, next) => {
 // @access  Public
 export const getLeaderboard = async (req, res, next) => {
   try {
-    const { country } = req.query;
-    const limit = parseInt(req.query.limit, 10) || 20;
+    const { page, limit, skip } = paginate(req.query);
 
-    const where = { isActive: true };
-    if (country) where.country = country;
-
-    const users = await User.findAll({
-      where,
-      attributes: ['id', 'username', 'country', 'role', 'points', 'badges', 'createdAt'],
-      order: [['points', 'DESC']],
-      limit
-    });
+    const [users, total] = await Promise.all([
+      User.find({ isActive: true })
+        .select('username country points badges')
+        .sort({ points: -1 })
+        .skip(skip)
+        .limit(limit),
+      User.countDocuments({ isActive: true })
+    ]);
 
     res.status(200).json({
       success: true,
       count: users.length,
-      users
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-// @desc    Award badge to user (admin only)
-// @route   POST /api/users/:id/badge
-// @access  Private (admin)
-export const awardBadge = async (req, res, next) => {
-  try {
-    const { name, icon } = req.body;
-
-    const user = await User.findByPk(req.params.id);
-
-    if (!user) return notFound(next);
-
-    // Check if badge already exists
-    if (user.badges.some((badge) => badge.name === name)) {
-      return next(new AppError('User already has this badge', 400, ErrorCodes.RESOURCE_ALREADY_EXISTS));
-    }
-
-    user.badges = [...user.badges, { name, icon }];
-    await user.save();
-
-    // Invalidate user caches
-    await cacheService.invalidateUsers();
-    await cacheService.del(cacheService.userProfileKey(user.id));
-
-    res.status(200).json({
-      success: true,
-      user: user.getPublicProfile()
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-// @desc    Update user role (admin only)
-// @route   PUT /api/users/:id/role
-// @access  Private (admin)
-export const updateUserRole = async (req, res, next) => {
-  try {
-    const { role } = req.body;
-
-    if (!['contributor', 'verifier', 'admin'].includes(role)) {
-      return next(new AppError('Invalid role', 400, ErrorCodes.INVALID_INPUT));
-    }
-
-    const user = await User.findByPk(req.params.id);
-
-    if (!user) return notFound(next);
-
-    await user.update({ role });
-
-    // Invalidate user caches
-    await cacheService.invalidateUsers();
-    await cacheService.del(cacheService.userProfileKey(user.id));
-
-    res.status(200).json({
-      success: true,
-      user: user.getPublicProfile()
+      total,
+      page,
+      pages: Math.ceil(total / limit),
+      leaderboard: users
     });
   } catch (error) {
     next(error);
@@ -130,19 +84,20 @@ export const updateUserRole = async (req, res, next) => {
 export const getUsers = async (req, res, next) => {
   try {
     const { role, country, search } = req.query;
-    const { page, limit, offset } = paginate(req.query);
+    const { page, limit, skip } = paginate(req.query);
 
     const where = {};
     if (role) where.role = role;
     if (country) where.country = country;
     if (search) Object.assign(where, searchAny(['username', 'email'], search));
 
-    const { rows: users, count: total } = await User.findAndCountAll({
-      where,
-      order: [['createdAt', 'DESC']],
-      offset,
-      limit
-    });
+    const [users, total] = await Promise.all([
+      User.find(where)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit),
+      User.countDocuments(where)
+    ]);
 
     res.status(200).json({
       success: true,
@@ -157,17 +112,77 @@ export const getUsers = async (req, res, next) => {
   }
 };
 
-const setActive = (isActive, message) => async (req, res, next) => {
+// @desc    Award badge to user
+// @route   POST /api/users/:id/badge
+// @access  Private (admin)
+export const awardBadge = async (req, res, next) => {
   try {
-    const user = await User.findByPk(req.params.id);
+    const { name, icon } = req.body;
+
+    const user = await User.findById(req.params.id);
 
     if (!user) return notFound(next);
 
-    await user.update({ isActive });
+    // Check if badge already exists
+    const hasBadge = user.badges.some((b) => b.name === name);
+    if (hasBadge) {
+      return next(new AppError('User already has this badge', 400, ErrorCodes.INVALID_INPUT));
+    }
 
-    // Invalidate user caches
+    user.badges.push({ name, icon, earnedAt: new Date() });
+    await user.save();
+
     await cacheService.invalidateUsers();
-    await cacheService.del(cacheService.userProfileKey(user.id));
+
+    res.status(200).json({
+      success: true,
+      user: user.getPublicProfile()
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Update user role
+// @route   PUT /api/users/:id/role
+// @access  Private (admin)
+export const updateUserRole = async (req, res, next) => {
+  try {
+    const { role } = req.body;
+
+    if (!['contributor', 'verifier', 'admin'].includes(role)) {
+      return next(new AppError('Invalid role', 400, ErrorCodes.INVALID_INPUT));
+    }
+
+    const user = await User.findById(req.params.id);
+
+    if (!user) return notFound(next);
+
+    user.role = role;
+    await user.save();
+
+    await cacheService.invalidateUsers();
+
+    res.status(200).json({
+      success: true,
+      user: user.getPublicProfile()
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Helper function for activate/deactivate
+const setActive = (isActive, message) => async (req, res, next) => {
+  try {
+    const user = await User.findById(req.params.id);
+
+    if (!user) return notFound(next);
+
+    user.isActive = isActive;
+    await user.save();
+
+    await cacheService.invalidateUsers();
 
     res.status(200).json({
       success: true,
@@ -179,12 +194,12 @@ const setActive = (isActive, message) => async (req, res, next) => {
   }
 };
 
-// @desc    Deactivate user (admin only)
+// @desc    Deactivate user
 // @route   PUT /api/users/:id/deactivate
 // @access  Private (admin)
 export const deactivateUser = setActive(false, 'User deactivated successfully');
 
-// @desc    Activate user (admin only)
+// @desc    Activate user
 // @route   PUT /api/users/:id/activate
 // @access  Private (admin)
 export const activateUser = setActive(true, 'User activated successfully');

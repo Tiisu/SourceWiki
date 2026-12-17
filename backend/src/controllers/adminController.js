@@ -1,76 +1,63 @@
-import { Op } from 'sequelize';
 import User from '../models/User.js';
-import Submission, { includeSubmitter, includeVerifier } from '../models/Submission.js';
+import Submission from '../models/Submission.js';
 import CountryStats from '../models/CountryStats.js';
-import { paginate, searchAny } from '../models/helpers.js';
-import { STATUS_COUNT_ATTRIBUTES, toStatusCounts, countBy, dayKey, verificationSpeed } from '../models/queries.js';
 import AppError from '../utils/AppError.js';
 import { ErrorCodes } from '../utils/errorCodes.js';
 
-const PERIOD_DAYS = { '7d': 7, '30d': 30, '90d': 90, '1y': 365 };
-
-// [{ _id: 'admin', count: 2 }] -> { admin: 2 }
-const toObject = (rows) => Object.fromEntries(rows.map(({ _id, count }) => [_id, count]));
-
-const pagination = (page, limit, total) => ({
-  current: page,
-  pages: Math.ceil(total / limit),
-  total,
-  limit
-});
-
-class AdminController {
-  // ============================================================================
-  // DASHBOARD & ANALYTICS
-  // ============================================================================
-
-  static async getDashboard(req, res, next) {
+export default class AdminController {
+  static async getDashboardStats(req, res, next) {
     try {
       const [
         totalUsers,
         totalSubmissions,
-        usersByRole,
-        submissionsByStatus,
-        submissionsByCountry,
-        recentSubmissions,
-        topCountries
+        pendingSubmissions,
+        totalCountries
       ] = await Promise.all([
-        User.count(),
-        Submission.count(),
-        countBy(User, 'role', { order: false }),
-        countBy(Submission, 'status', { order: false }),
-        countBy(Submission, 'country', { limit: 10 }),
-        Submission.findAll({
-          include: [includeSubmitter(['username', 'country']), includeVerifier(['username', 'country'])],
-          order: [['createdAt', 'DESC']],
-          limit: 50
-        }),
-        CountryStats.findAll({
-          order: [['verifiedSources', 'DESC']],
-          limit: 10
-        })
+        User.countDocuments(),
+        Submission.countDocuments(),
+        Submission.countDocuments({ status: 'pending' }),
+        CountryStats.countDocuments()
       ]);
 
-      const dashboard = {
-        globalStats: {
+      res.json({
+        success: true,
+        data: {
           totalUsers,
           totalSubmissions,
-          usersByRole: toObject(usersByRole),
-          submissionsByStatus: toObject(submissionsByStatus),
-        },
-        charts: {
-          submissionsByCountry,
-          topCountries: topCountries.map((country) => ({
-            country: country.countryName,
-            code: country.countryCode,
-            verified: country.statistics.verifiedSources,
-            total: country.statistics.totalSubmissions
-          }))
-        },
-        recentActivity: recentSubmissions
-      };
+          pendingSubmissions,
+          totalCountries
+        }
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
 
-      res.json(dashboard);
+  static async getDashboard(req, res, next) {
+    try {
+      const stats = await AdminController.getDashboardStats(req, res, next);
+      
+      const recentSubmissions = await Submission.find()
+        .populate('userId', 'username email')
+        .populate('verifiedBy', 'username')
+        .sort({ createdAt: -1 })
+        .limit(10)
+        .lean();
+
+      const recentUsers = await User.find()
+        .select('-password')
+        .sort({ createdAt: -1 })
+        .limit(10)
+        .lean();
+
+      res.json({
+        success: true,
+        data: {
+          stats,
+          recentSubmissions,
+          recentUsers
+        }
+      });
     } catch (error) {
       next(error);
     }
@@ -78,108 +65,95 @@ class AdminController {
 
   static async getAnalytics(req, res, next) {
     try {
-      const period = req.query.period || '30d';
-      const country = req.query.country;
+      const { startDate, endDate } = req.query;
+      const dateFilter = {};
+      
+      if (startDate) dateFilter.$gte = new Date(startDate);
+      if (endDate) dateFilter.$lte = new Date(endDate);
 
-      const days = PERIOD_DAYS[period] ?? PERIOD_DAYS['30d'];
-      const startDate = new Date();
-      startDate.setDate(startDate.getDate() - days);
+      const submissionsByStatus = await Submission.aggregate([
+        ...(Object.keys(dateFilter).length > 0 ? [{ $match: { createdAt: dateFilter } }] : []),
+        { $group: { _id: '$status', count: { $sum: 1 } } }
+      ]);
 
-      const where = { createdAt: { [Op.gte]: startDate } };
-      if (country) where.country = country;
+      const submissionsByCountry = await Submission.aggregate([
+        ...(Object.keys(dateFilter).length > 0 ? [{ $match: { createdAt: dateFilter } }] : []),
+        { $group: { _id: '$countryCode', count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 10 }
+      ]);
 
-      const submissions = await Submission.findAll({
-        where,
-        attributes: ['status', 'country', 'createdAt', 'verifiedAt'],
-        raw: true
-      });
-
-      // Time series: submissions per day and status
-      const trendCounts = new Map();
-      for (const s of submissions) {
-        const key = `${dayKey(s.createdAt)}|${s.status}`;
-        trendCounts.set(key, (trendCounts.get(key) || 0) + 1);
-      }
-      const trends = [...trendCounts.entries()]
-        .map(([key, count]) => {
-          const [date, status] = key.split('|');
-          return { _id: { date, status }, count };
-        })
-        .sort((a, b) => a._id.date.localeCompare(b._id.date));
-
-      // Verification speed per country
-      const byCountry = new Map();
-      for (const s of submissions) {
-        if (!byCountry.has(s.country)) byCountry.set(s.country, []);
-        byCountry.get(s.country).push(s);
-      }
-      const speed = [...byCountry.entries()]
-        .map(([name, rows]) => {
-          const summary = verificationSpeed(rows);
-          return summary && {
-            _id: name,
-            avgDays: summary.avgDays,
-            minDays: summary.minDays,
-            maxDays: summary.maxDays,
-            totalReviewed: summary.total
-          };
-        })
-        .filter(Boolean);
+      const topContributors = await Submission.aggregate([
+        ...(Object.keys(dateFilter).length > 0 ? [{ $match: { createdAt: dateFilter } }] : []),
+        { $group: { _id: '$userId', count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 10 },
+        {
+          $lookup: {
+            from: 'users',
+            localField: '_id',
+            foreignField: '_id',
+            as: 'user'
+          }
+        },
+        { $unwind: '$user' },
+        {
+          $project: {
+            userId: '$_id',
+            username: '$user.username',
+            count: 1
+          }
+        }
+      ]);
 
       res.json({
-        period,
-        country,
-        trends,
-        verificationSpeed: speed,
-        generated: new Date()
+        success: true,
+        data: {
+          submissionsByStatus,
+          submissionsByCountry,
+          topContributors
+        }
       });
     } catch (error) {
       next(error);
     }
   }
 
-  // ============================================================================
-  // USER MANAGEMENT
-  // ============================================================================
-
   static async getUsers(req, res, next) {
     try {
-      const { page, limit, offset } = paginate(req.query);
+      const { page = 1, limit = 20, role, search } = req.query;
+      const skip = (page - 1) * limit;
+      
+      const filter = {};
+      if (role) filter.role = role;
+      if (search) {
+        filter.$or = [
+          { username: new RegExp(search, 'i') },
+          { email: new RegExp(search, 'i') }
+        ];
+      }
 
-      const where = {};
-      if (req.query.role) where.role = req.query.role;
-      if (req.query.country) where.country = req.query.country;
-      if (req.query.status) where.isActive = req.query.status === 'active';
-      if (req.query.search) Object.assign(where, searchAny(['username', 'email'], req.query.search));
-
-      const { rows: users, count: total } = await User.findAndCountAll({
-        where,
-        order: [['createdAt', 'DESC']],
-        offset,
-        limit
-      });
-
-      // Submission stats for each user on this page
-      const stats = users.length
-        ? await Submission.findAll({
-            where: { submitter: users.map((user) => user.id) },
-            attributes: ['submitter', ...STATUS_COUNT_ATTRIBUTES],
-            group: ['submitter'],
-            raw: true
-          })
-        : [];
-
-      const usersWithStats = users.map((user) => {
-        const row = stats.find((stat) => String(stat.submitter) === String(user.id));
-        return {
-          ...user.toJSON(),
-          submissionStats: toStatusCounts(row)
-        };
-      });
+      const [users, total] = await Promise.all([
+        User.find(filter)
+          .select('-password')
+          .skip(skip)
+          .limit(parseInt(limit))
+          .sort({ createdAt: -1 })
+          .lean(),
+        User.countDocuments(filter)
+      ]);
 
       res.json({
-        users: usersWithStats,
-        pagination: pagination(page, limit, total)
+        success: true,
+        data: {
+          users,
+          pagination: {
+            total,
+            page: parseInt(page),
+            limit: parseInt(limit),
+            pages: Math.ceil(total / limit)
+          }
+        }
       });
     } catch (error) {
       next(error);
@@ -188,43 +162,26 @@ class AdminController {
 
   static async updateUser(req, res, next) {
     try {
-      const userId = req.params.id;
+      const { userId } = req.params;
+      const updates = req.body;
 
-      // Prevent self-modification
-      if (userId === String(req.user.id)) {
-        return next(new AppError('Cannot modify your own account', 400, ErrorCodes.INVALID_INPUT));
-      }
+      // Prevent password updates through this endpoint
+      delete updates.password;
+      delete updates._id;
 
-      const updates = {};
-      if (req.body.role !== undefined) updates.role = req.body.role;
-      if (req.body.isActive !== undefined) updates.isActive = req.body.isActive;
-      if (req.body.country !== undefined) updates.country = req.body.country;
-      if (req.body.points !== undefined) updates.points = req.body.points;
-      if (req.body.badges !== undefined) updates.badges = req.body.badges;
-
-      const user = await User.findByPk(userId);
+      const user = await User.findByIdAndUpdate(
+        userId,
+        { $set: updates },
+        { new: true, runValidators: true }
+      ).select('-password');
 
       if (!user) {
-        return next(new AppError('User not found', 404, ErrorCodes.RESOURCE_NOT_FOUND));
-      }
-
-      await user.update(updates);
-
-      // If role changed to verifier, record them on the country's stats
-      if (updates.role === 'verifier') {
-        const countryStats = await CountryStats.getOrCreate(user.country, '');
-        if (!countryStats.verifiers.find((v) => String(v.userId) === String(user.id))) {
-          countryStats.verifiers = [
-            ...countryStats.verifiers,
-            { userId: user.id, assignedDate: new Date().toISOString(), specializations: [], isActive: true }
-          ];
-          await countryStats.save();
-        }
+        throw new AppError('User not found', 404, ErrorCodes.USER_NOT_FOUND);
       }
 
       res.json({
-        message: 'User updated successfully',
-        user
+        success: true,
+        data: { user }
       });
     } catch (error) {
       next(error);
@@ -233,61 +190,57 @@ class AdminController {
 
   static async deleteUser(req, res, next) {
     try {
-      const userId = req.params.id;
+      const { userId } = req.params;
 
-      if (userId === String(req.user.id)) {
-        return next(new AppError('Cannot delete your own account', 400, ErrorCodes.INVALID_INPUT));
-      }
+      const user = await User.findByIdAndDelete(userId);
 
-      const user = await User.findByPk(userId);
       if (!user) {
-        return next(new AppError('User not found', 404, ErrorCodes.RESOURCE_NOT_FOUND));
+        throw new AppError('User not found', 404, ErrorCodes.USER_NOT_FOUND);
       }
 
-      // Soft delete; free up the email for reuse
-      await user.update({
-        isActive: false,
-        email: `deleted_${Date.now()}_${user.email}`
-      });
+      // Optionally delete or reassign user's submissions
+      await Submission.deleteMany({ userId });
 
       res.json({
-        message: 'User deleted successfully',
-        user
+        success: true,
+        message: 'User deleted successfully'
       });
     } catch (error) {
       next(error);
     }
   }
 
-  // ============================================================================
-  // SUBMISSION MANAGEMENT
-  // ============================================================================
-
   static async getSubmissions(req, res, next) {
     try {
-      const { page, limit, offset } = paginate(req.query);
+      const { page = 1, limit = 20, status, countryCode } = req.query;
+      const skip = (page - 1) * limit;
+      
+      const filter = {};
+      if (status) filter.status = status;
+      if (countryCode) filter.countryCode = countryCode;
 
-      const where = {};
-      if (req.query.status) where.status = req.query.status;
-      if (req.query.category) where.category = req.query.category;
-      if (req.query.country) where.country = req.query.country;
-      if (req.query.search) Object.assign(where, searchAny(['title', 'publisher', 'url'], req.query.search));
-
-      const { rows: submissions, count: total } = await Submission.findAndCountAll({
-        where,
-        include: [
-          includeSubmitter(['username', 'email', 'country']),
-          includeVerifier(['username', 'email', 'country'])
-        ],
-        order: [['createdAt', 'DESC']],
-        offset,
-        limit,
-        distinct: true
-      });
+      const [submissions, total] = await Promise.all([
+        Submission.find(filter)
+          .populate('userId', 'username email')
+          .populate('verifiedBy', 'username')
+          .skip(skip)
+          .limit(parseInt(limit))
+          .sort({ createdAt: -1 })
+          .lean(),
+        Submission.countDocuments(filter)
+      ]);
 
       res.json({
-        submissions,
-        pagination: pagination(page, limit, total)
+        success: true,
+        data: {
+          submissions,
+          pagination: {
+            total,
+            page: parseInt(page),
+            limit: parseInt(limit),
+            pages: Math.ceil(total / limit)
+          }
+        }
       });
     } catch (error) {
       next(error);
@@ -296,29 +249,54 @@ class AdminController {
 
   static async overrideSubmission(req, res, next) {
     try {
-      const { status, credibility, adminNotes } = req.body;
+      const { submissionId } = req.params;
+      const { status, verificationNotes } = req.body;
 
-      const submission = await Submission.findByPk(req.params.id);
+      const submission = await Submission.findByIdAndUpdate(
+        submissionId,
+        {
+          status,
+          verifiedBy: req.user.userId,
+          verificationDate: new Date(),
+          verificationNotes
+        },
+        { new: true }
+      ).populate('userId', 'username email');
+
       if (!submission) {
-        return next(new AppError('Submission not found', 404, ErrorCodes.RESOURCE_NOT_FOUND));
+        throw new AppError('Submission not found', 404, ErrorCodes.SUBMISSION_NOT_FOUND);
       }
-
-      if (status === 'approved' && !credibility) {
-        return next(new AppError('Credibility rating is required for approved submissions', 400, ErrorCodes.INVALID_INPUT));
-      }
-
-      submission.status = status;
-      // Credibility only applies to approved submissions
-      submission.credibility = status === 'approved' ? credibility : null;
-      submission.verifier = req.user.id;
-      submission.verifiedAt = new Date();
-      submission.verifierNotes = adminNotes;
-
-      await submission.save();
 
       res.json({
-        message: 'Submission override successful',
-        submission
+        success: true,
+        data: { submission }
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async updateSubmission(req, res, next) {
+    try {
+      const { submissionId } = req.params;
+      const updates = req.body;
+
+      delete updates._id;
+      delete updates.userId;
+
+      const submission = await Submission.findByIdAndUpdate(
+        submissionId,
+        { $set: updates },
+        { new: true, runValidators: true }
+      ).populate('userId', 'username email');
+
+      if (!submission) {
+        throw new AppError('Submission not found', 404, ErrorCodes.SUBMISSION_NOT_FOUND);
+      }
+
+      res.json({
+        success: true,
+        data: { submission }
       });
     } catch (error) {
       next(error);
@@ -327,18 +305,118 @@ class AdminController {
 
   static async deleteSubmission(req, res, next) {
     try {
-      const submission = await Submission.findByPk(req.params.id);
+      const { submissionId } = req.params;
+
+      const submission = await Submission.findByIdAndDelete(submissionId);
+
       if (!submission) {
-        return next(new AppError('Submission not found', 404, ErrorCodes.RESOURCE_NOT_FOUND));
+        throw new AppError('Submission not found', 404, ErrorCodes.SUBMISSION_NOT_FOUND);
       }
 
-      await submission.destroy();
+      res.json({
+        success: true,
+        message: 'Submission deleted successfully'
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
 
-      res.json({ message: 'Submission deleted successfully' });
+  static async getCountries(req, res, next) {
+    try {
+      const { page = 1, limit = 50 } = req.query;
+      const skip = (page - 1) * limit;
+
+      const [countries, total] = await Promise.all([
+        CountryStats.find()
+          .skip(skip)
+          .limit(parseInt(limit))
+          .sort({ totalSubmissions: -1 })
+          .lean(),
+        CountryStats.countDocuments()
+      ]);
+
+      res.json({
+        success: true,
+        data: {
+          countries,
+          pagination: {
+            total,
+            page: parseInt(page),
+            limit: parseInt(limit),
+            pages: Math.ceil(total / limit)
+          }
+        }
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async updateCountry(req, res, next) {
+    try {
+      const { countryCode } = req.params;
+      const updates = req.body;
+
+      delete updates._id;
+      delete updates.countryCode;
+
+      const country = await CountryStats.findOneAndUpdate(
+        { countryCode },
+        { $set: updates },
+        { new: true, runValidators: true }
+      );
+
+      if (!country) {
+        throw new AppError('Country not found', 404, ErrorCodes.COUNTRY_NOT_FOUND);
+      }
+
+      res.json({
+        success: true,
+        data: { country }
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async deleteCountry(req, res, next) {
+    try {
+      const { countryCode } = req.params;
+
+      const country = await CountryStats.findOneAndDelete({ countryCode });
+
+      if (!country) {
+        throw new AppError('Country not found', 404, ErrorCodes.COUNTRY_NOT_FOUND);
+      }
+
+      res.json({
+        success: true,
+        message: 'Country deleted successfully'
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async getSystemLogs(req, res, next) {
+    try {
+      // System logs could be stored in a separate collection
+      // For now, return recent activity from submissions and users
+      const recentActivity = await Submission.find()
+        .populate('userId', 'username')
+        .populate('verifiedBy', 'username')
+        .sort({ createdAt: -1 })
+        .limit(50)
+        .select('status userId verifiedBy createdAt verificationDate')
+        .lean();
+
+      res.json({
+        success: true,
+        data: { logs: recentActivity }
+      });
     } catch (error) {
       next(error);
     }
   }
 }
-
-export default AdminController;
