@@ -33,8 +33,14 @@ export const login = async (req, res, next) => {
   try {
     const { username, password } = req.body;
 
+    // Sanitize username to prevent NoSQL injection
+    // Coerce to string to prevent {"$ne": null} attacks
+    if (!username || typeof username !== 'string') {
+      return next(new AppError('Invalid credentials', 401, ErrorCodes.INVALID_CREDENTIALS));
+    }
+
     // Find user and include password
-    const user = await User.findOne({ username }).select('+password');
+    const user = await User.findOne({ username: String(username).trim() }).select('+password');
 
     if (!user) {
       return next(new AppError('Invalid credentials', 401, ErrorCodes.INVALID_CREDENTIALS));

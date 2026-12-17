@@ -13,7 +13,13 @@ const config = {
   // MongoDB connection string
   mongoUri: process.env.MONGO_URI || 'mongodb://localhost:27017/sourcewiki',
   // Development defaults; override in production via environment variables
-  jwtSecret: process.env.JWT_SECRET || 'dev_jwt_secret_change_me',
+  jwtSecret: (() => {
+    // CRITICAL: Fail fast in production if JWT_SECRET is not set
+    if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
+      throw new Error('FATAL: JWT_SECRET must be set in production environment');
+    }
+    return process.env.JWT_SECRET || 'dev_jwt_secret_change_me';
+  })(),
   jwtExpire: process.env.JWT_EXPIRE || '30d',
     frontendUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
   wikimedia: {

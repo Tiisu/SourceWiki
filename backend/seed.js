@@ -4,8 +4,52 @@ import config from './src/config/config.js';
 
 /**
  * Seed the database with test users
+ * WARNING: Only for development! Never run in production!
  */
 async function seed() {
+  try {
+    // CRITICAL: Prevent running in production
+    if (process.env.NODE_ENV === 'production') {
+      console.error('❌ ERROR: Cannot run seed script in production!');
+      console.error('💡 This script contains hardcoded test credentials and is for development only.');
+      process.exit(1);
+    }
+
+    // Additional safety check for production-like URIs
+    if (config.mongoUri.includes('mongodb+srv://') || config.mongoUri.includes('production')) {
+      console.warn('⚠️  WARNING: You are connected to a cloud/production database!');
+      console.warn('💡 Seed script should only be used with local development databases.');
+      console.warn('');
+      
+      // Require explicit confirmation for cloud databases
+      const readline = await import('readline');
+      const rl = readline.createInterface({
+        input: process.stdin,
+        output: process.stdout
+      });
+      
+      return new Promise((resolve) => {
+        rl.question('Are you sure you want to seed a cloud database? (yes/no): ', async (answer) => {
+          rl.close();
+          if (answer.toLowerCase() !== 'yes') {
+            console.log('❌ Seed cancelled.');
+            process.exit(0);
+          }
+          await performSeed();
+          resolve();
+        });
+      });
+    }
+
+    await performSeed();
+  } catch (error) {
+    console.error('❌ Error seeding database:', error);
+    await mongoose.connection.close();
+    process.exit(1);
+  }
+}
+
+async function performSeed() {
   try {
     // Connect to MongoDB with same options as the server
     await mongoose.connect(config.mongoUri, {
@@ -102,7 +146,7 @@ async function seed() {
     await mongoose.connection.close();
     process.exit(0);
   } catch (error) {
-    console.error('❌ Error seeding database:', error);
+    console.error('❌ Error in seed operation:', error);
     await mongoose.connection.close();
     process.exit(1);
   }
