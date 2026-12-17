@@ -56,33 +56,91 @@ export const LandingPage: React.FC = () => {
     navigate(`/directory?search=${encodeURIComponent(searchQuery)}`);
   };
 
+  const scrollToSection = (id: string) => {
+    const element = document.getElementById(id);
+    if (element) {
+      element.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background">
+      {/* Navigation */}
+      <div className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-50">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex h-16 items-center justify-between">
+            <div className="flex items-center gap-8">
+              <div className="flex items-center gap-2 font-semibold text-lg">
+                <BookOpen className="h-5 w-5" />
+                <span>SourceWiki</span>
+              </div>
+              <nav className="hidden md:flex items-center gap-6">
+                <button
+                  onClick={() => scrollToSection("features")}
+                  className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  Features
+                </button>
+                <button
+                  onClick={() => scrollToSection("about")}
+                  className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  About Us
+                </button>
+                <button
+                  onClick={() => scrollToSection("contributors")}
+                  className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  Contributors
+                </button>
+              </nav>
+            </div>
+            <div className="flex items-center gap-4">
+              <Button variant="ghost" size="sm" onClick={() => navigate("/directory")}>
+                Directory
+              </Button>
+              <Button variant="ghost" size="sm">
+                All Countries
+              </Button>
+              {!user ? (
+                <Button size="sm" onClick={() => navigate("/auth")} className="bg-blue-600 hover:bg-blue-700">
+                  Login
+                </Button>
+              ) : (
+                <Button size="sm" variant="outline" onClick={() => navigate("/profile")}>
+                  Profile
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Hero Section */}
-      <div className="bg-background border-b">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-20">
+      <div className="bg-background">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24">
           <div className="text-center max-w-4xl mx-auto">
             {/* Breadcrumb */}
-            <p className="text-sm text-muted-foreground mb-6">
+            <p className="text-xs text-muted-foreground mb-8">
               SourceWiki › Community Verified Sources
             </p>
 
             {/* Main Heading */}
-            <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold mb-6 leading-tight">
-              Community-Driven Reference{" "}
-              <br className="hidden sm:block" />
+            <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold mb-6 leading-tight tracking-tight">
+              Community-Driven Reference
+              <br />
               Verification For <span className="text-blue-600">Wikipedia</span>
             </h1>
 
             {/* Subheading */}
-            <p className="text-base md:text-lg text-muted-foreground mb-8 max-w-3xl mx-auto leading-relaxed">
+            <p className="text-sm md:text-base text-muted-foreground mb-10 max-w-2xl mx-auto">
               Help maintain the quality and reliability of Wikipedia sources through
               collaborative verification by editors worldwide
             </p>
 
             {/* Search Bar */}
-            <form onSubmit={handleSearch} className="max-w-2xl mx-auto mb-6">
-              <div className="flex gap-2">
+            <form onSubmit={handleSearch} className="max-w-2xl mx-auto mb-4">
+              <div className="flex gap-3">
                 <div className="relative flex-1">
                   <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
@@ -90,89 +148,84 @@ export const LandingPage: React.FC = () => {
                     placeholder="Search by title, publisher or URL"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-10 h-12"
+                    className="pl-10 h-11 bg-background"
                   />
                 </div>
-                <Button type="submit" size="lg" className="bg-blue-600 hover:bg-blue-700 px-8">
+                <Button type="submit" size="default" className="bg-blue-600 hover:bg-blue-700 px-6">
                   Directory
-                </Button>
-                <Button
-                  type="button"
-                  size="lg"
-                  variant="outline"
-                  onClick={() => navigate("/directory")}
-                  className="hidden sm:flex"
-                >
-                  Browse Countries
                 </Button>
               </div>
             </form>
 
-            {/* Mobile Browse Countries Button */}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
+            {/* Browse Countries Link */}
+            <button
               onClick={() => navigate("/directory")}
-              className="sm:hidden text-muted-foreground"
+              className="text-sm text-muted-foreground hover:text-foreground transition-colors inline-flex items-center gap-1"
             >
+              <Globe className="h-3.5 w-3.5" />
               Browse Countries
-            </Button>
+            </button>
           </div>
         </div>
       </div>
 
       {/* Stats Section */}
-      <div className="bg-muted/20 border-b">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <div className="bg-muted/30 border-y">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
             {/* Verified Sources */}
-            <Card className="text-center border-0 shadow-sm">
-              <CardContent className="pt-8 pb-8">
-                <div className="flex justify-center mb-4">
-                  <div className="w-12 h-12 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
-                    <CheckCircle className="h-6 w-6 text-blue-600" strokeWidth={1.5} />
+            <Card className="bg-background/50 backdrop-blur border-0 shadow-sm">
+              <CardContent className="pt-10 pb-10 px-6">
+                <div className="text-left">
+                  <div className="mb-5">
+                    <div className="inline-flex w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-900/20 items-center justify-center">
+                      <CheckCircle className="h-7 w-7 text-blue-600" strokeWidth={2} />
+                    </div>
                   </div>
-                </div>
-                <div className="text-4xl font-bold mb-2">
-                  {loading ? "2" : stats.approved > 0 ? stats.approved : "2"}
-                </div>
-                <div className="text-sm text-muted-foreground font-medium">
-                  Verified Sources
+                  <div className="text-5xl font-bold mb-3">
+                    {loading ? "2" : stats.approved > 0 ? stats.approved : "2"}
+                  </div>
+                  <div className="text-sm text-muted-foreground font-medium">
+                    Verified Sources
+                  </div>
                 </div>
               </CardContent>
             </Card>
 
             {/* Active Contributors */}
-            <Card className="text-center border-0 shadow-sm">
-              <CardContent className="pt-8 pb-8">
-                <div className="flex justify-center mb-4">
-                  <div className="w-12 h-12 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
-                    <UsersIcon className="h-6 w-6 text-blue-600" strokeWidth={1.5} />
+            <Card className="bg-background/50 backdrop-blur border-0 shadow-sm">
+              <CardContent className="pt-10 pb-10 px-6">
+                <div className="text-left">
+                  <div className="mb-5">
+                    <div className="inline-flex w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-900/20 items-center justify-center">
+                      <UsersIcon className="h-7 w-7 text-blue-600" strokeWidth={2} />
+                    </div>
                   </div>
-                </div>
-                <div className="text-4xl font-bold mb-2">
-                  {loading ? "2" : stats.approved > 0 ? stats.approved : "2"}
-                </div>
-                <div className="text-sm text-muted-foreground font-medium">
-                  Active Contributors
+                  <div className="text-5xl font-bold mb-3">
+                    {loading ? "2" : stats.approved > 0 ? stats.approved : "2"}
+                  </div>
+                  <div className="text-sm text-muted-foreground font-medium">
+                    Active Contributors
+                  </div>
                 </div>
               </CardContent>
             </Card>
 
             {/* Total Submissions */}
-            <Card className="text-center border-0 shadow-sm">
-              <CardContent className="pt-8 pb-8">
-                <div className="flex justify-center mb-4">
-                  <div className="w-12 h-12 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
-                    <TrendingUp className="h-6 w-6 text-blue-600" strokeWidth={1.5} />
+            <Card className="bg-background/50 backdrop-blur border-0 shadow-sm">
+              <CardContent className="pt-10 pb-10 px-6">
+                <div className="text-left">
+                  <div className="mb-5">
+                    <div className="inline-flex w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-900/20 items-center justify-center">
+                      <TrendingUp className="h-7 w-7 text-blue-600" strokeWidth={2} />
+                    </div>
                   </div>
-                </div>
-                <div className="text-4xl font-bold mb-2">
-                  {loading ? "2" : stats.total > 0 ? stats.total : "2"}
-                </div>
-                <div className="text-sm text-muted-foreground font-medium">
-                  Total Submissions
+                  <div className="text-5xl font-bold mb-3">
+                    {loading ? "2" : stats.total > 0 ? stats.total : "2"}
+                  </div>
+                  <div className="text-sm text-muted-foreground font-medium">
+                    Total Submissions
+                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -181,14 +234,14 @@ export const LandingPage: React.FC = () => {
       </div>
 
       {/* How It Works Section */}
-      <div className="bg-background py-16 md:py-20">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-12">
-            <p className="text-sm text-muted-foreground mb-3">★ How It Works</p>
-            <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold mb-4">
+      <div className="bg-muted/30 py-20 md:py-24">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center mb-14">
+            <p className="text-xs text-muted-foreground mb-4 uppercase tracking-wider">★ How It Works</p>
+            <h2 className="text-4xl md:text-5xl font-bold mb-5 tracking-tight">
               How SourceWiki Works
             </h2>
-            <p className="text-muted-foreground text-base md:text-lg max-w-2xl mx-auto">
+            <p className="text-muted-foreground text-sm md:text-base max-w-xl mx-auto">
               A simple process to build a trusted knowledge directory
             </p>
           </div>
@@ -240,14 +293,14 @@ export const LandingPage: React.FC = () => {
       </div>
 
       {/* Key Features Section */}
-      <div className="bg-muted/20 py-16 md:py-20">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-12">
-            <p className="text-sm text-muted-foreground mb-3">★ Key Features</p>
-            <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold mb-4">
+      <div className="bg-background py-20 md:py-24" id="features">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center mb-14">
+            <p className="text-xs text-muted-foreground mb-4 uppercase tracking-wider">★ Key Features</p>
+            <h2 className="text-4xl md:text-5xl font-bold mb-5 tracking-tight">
               Verified Sources, Trusted Knowledge
             </h2>
-            <p className="text-muted-foreground text-base md:text-lg max-w-3xl mx-auto">
+            <p className="text-muted-foreground text-sm md:text-base max-w-2xl mx-auto">
               Classify sources, verify with local experts, and reward contributors who keep
               information accurate
             </p>
@@ -378,14 +431,14 @@ export const LandingPage: React.FC = () => {
       </div>
 
       {/* About SourceWiki Section */}
-      <div className="bg-background py-16 md:py-20">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-12">
-            <p className="text-sm text-muted-foreground mb-3">★ About Us</p>
-            <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold mb-4">
+      <div className="bg-muted/30 py-20 md:py-24" id="about">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center mb-14">
+            <p className="text-xs text-muted-foreground mb-4 uppercase tracking-wider">★ About Us</p>
+            <h2 className="text-4xl md:text-5xl font-bold mb-5 tracking-tight">
               About SourceWiki
             </h2>
-            <p className="text-muted-foreground text-base md:text-lg max-w-2xl mx-auto">
+            <p className="text-muted-foreground text-sm md:text-base max-w-xl mx-auto">
               A community built directory of verified sources for Wikipedia
             </p>
           </div>
@@ -428,16 +481,16 @@ export const LandingPage: React.FC = () => {
       </div>
 
       {/* Leading Contributors Section */}
-      <div className="bg-muted/20 py-16 md:py-20">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="bg-background py-20 md:py-24" id="contributors">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="mb-12">
-            <div className="flex items-start justify-between mb-4">
+            <div className="flex items-start justify-between mb-6">
               <div>
-                <p className="text-sm text-muted-foreground mb-2">★ Top Contributors</p>
-                <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold mb-3">
+                <p className="text-xs text-muted-foreground mb-3 uppercase tracking-wider">★ Top Contributors</p>
+                <h2 className="text-4xl md:text-5xl font-bold mb-4 tracking-tight">
                   Leading Contributors
                 </h2>
-                <p className="text-sm text-muted-foreground max-w-2xl">
+                <p className="text-sm text-muted-foreground max-w-xl">
                   Our top verifiers check sources, confirm facts, and earn points for keeping
                   SourceWiki accurate and trusted
                 </p>
@@ -445,36 +498,36 @@ export const LandingPage: React.FC = () => {
             </div>
           </div>
 
-          <Card className="border shadow-sm overflow-hidden">
+          <Card className="border-0 shadow-md bg-background/50 backdrop-blur overflow-hidden">
             <CardContent className="p-0">
               <div className="divide-y divide-border">
                 {leaderboard.length > 0 ? (
                   leaderboard.map((entry, index) => (
                     <div
                       key={entry.id || entry.username}
-                      className="flex items-center justify-between px-6 py-5 hover:bg-muted/30 transition-colors"
+                      className="flex items-center justify-between px-8 py-6 hover:bg-muted/30 transition-colors"
                     >
-                      <div className="flex items-center gap-6 flex-1 min-w-0">
-                        <span className="text-sm text-muted-foreground font-mono w-6">
+                      <div className="flex items-center gap-8 flex-1 min-w-0">
+                        <span className="text-xs text-muted-foreground font-mono w-8">
                           {String(index + 1).padStart(2, "0")}
                         </span>
-                        <span className="font-medium truncate">{entry.username}</span>
+                        <span className="font-semibold truncate text-base">{entry.username}</span>
                       </div>
-                      <div className="flex items-center gap-6">
+                      <div className="flex items-center gap-8">
                         <span className="text-sm text-muted-foreground hidden sm:inline">
                           {entry.country}
                         </span>
-                        <span className="text-sm font-semibold w-12 text-right">
+                        <span className="text-sm font-bold w-14 text-right">
                           {entry.points}
                         </span>
-                        <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center flex-shrink-0">
-                          <CheckCircle className="h-5 w-5 text-blue-600" strokeWidth={1.5} />
+                        <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center flex-shrink-0">
+                          <CheckCircle className="h-6 w-6 text-blue-600" strokeWidth={2} />
                         </div>
                       </div>
                     </div>
                   ))
                 ) : (
-                  <div className="px-6 py-12 text-center text-muted-foreground">
+                  <div className="px-8 py-16 text-center text-muted-foreground text-sm">
                     No contributors yet
                   </div>
                 )}
@@ -485,20 +538,20 @@ export const LandingPage: React.FC = () => {
       </div>
 
       {/* CTA Section */}
-      <div className="bg-blue-600 text-white py-16">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-8">
-            <div className="flex items-center gap-6 text-left">
+      <div className="bg-blue-600 text-white py-20">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col md:flex-row items-center justify-between gap-10">
+            <div className="flex items-center gap-8 text-left">
               <div className="flex-shrink-0">
-                <div className="w-16 h-16 rounded-2xl bg-white/10 flex items-center justify-center">
-                  <BookOpen className="h-8 w-8 text-white" strokeWidth={1.5} />
+                <div className="w-20 h-20 rounded-3xl bg-white/10 flex items-center justify-center">
+                  <BookOpen className="h-10 w-10 text-white" strokeWidth={1.5} />
                 </div>
               </div>
               <div>
-                <h2 className="text-2xl md:text-3xl lg:text-4xl font-bold mb-2">
+                <h2 className="text-3xl md:text-4xl font-bold mb-3 tracking-tight">
                   Ready To Get Started?
                 </h2>
-                <p className="text-blue-100 text-sm md:text-base max-w-xl">
+                <p className="text-blue-50 text-sm md:text-base max-w-lg">
                   Join our community of Wikipedia editors dedicated to maintaining high quality,
                   verifiable references.
                 </p>
@@ -508,10 +561,10 @@ export const LandingPage: React.FC = () => {
               <Button
                 size="lg"
                 onClick={() => navigate("/auth")}
-                className="bg-white text-blue-600 hover:bg-blue-50 px-8 flex-shrink-0 font-semibold"
+                className="bg-white text-blue-600 hover:bg-blue-50 px-10 py-6 text-base flex-shrink-0 font-semibold h-auto"
               >
                 Create Free Account
-                <ArrowRight className="ml-2 h-4 w-4" />
+                <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
             )}
           </div>
