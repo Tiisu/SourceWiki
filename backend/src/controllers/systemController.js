@@ -6,28 +6,72 @@ import CountryStats from '../models/CountryStats.js';
 export default class SystemController {
   static async getSystemHealth(req, res, next) {
     try {
-      const dbStatus = mongoose.connection.readyState === 1 ? 'connected' : 'disconnected';
-      
-      // Get basic counts
-      const [userCount, submissionCount] = await Promise.all([
-        User.countDocuments(),
-        Submission.countDocuments()
-      ]);
-      
-      res.status(200).json({
-        success: true,
-        system: {
-          status: 'operational',
-          database: dbStatus,
-          timestamp: new Date().toISOString(),
-          stats: {
-            users: userCount,
-            submissions: submissionCount
-          }
+      const healthData = {
+        timestamp: new Date(),
+        status: 'healthy',
+        database: 'connected',
+        issues: []
+      };
+
+      // Check database connectivity
+      try {
+        if (mongoose.connection.readyState !== 1) {
+          healthData.status = 'unhealthy';
+          healthData.database = 'disconnected';
+          healthData.issues.push('Database connection failed');
         }
+      } catch (error) {
+        healthData.status = 'unhealthy';
+        healthData.database = 'disconnected';
+        healthData.issues.push('Database connection failed');
+      }
+
+      // Pending submissions older than 30 days
+      const thirtyDaysAgo = new Date();
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+      
+      const oldPendingCount = await Submission.countDocuments({
+        status: 'pending',
+        createdAt: { $lt: thirtyDaysAgo }
       });
+      
+      if (oldPendingCount > 0) {
+        healthData.issues.push(`${oldPendingCount} submissions pending for over 30 days`);
+      }
+
+      // Countries with submissions but no verifiers
+      const countriesWithoutVerifiers = await CountryStats.countDocuments({
+        activeVerifiers: 0,
+        totalSubmissions: { $gt: 0 }
+      });
+      
+      if (countriesWithoutVerifiers > 0) {
+        healthData.issues.push(`${countriesWithoutVerifiers} countries with submissions but no verifiers`);
+      }
+
+      // Admins active in the last 30 days
+      const activeAdmins = await User.countDocuments({
+        role: 'admin',
+        isActive: true,
+        updatedAt: { $gt: thirtyDaysAgo }
+      });
+      
+      if (activeAdmins === 0) {
+        healthData.issues.push('No active admins in the last 30 days');
+      }
+
+      if (healthData.issues.length > 0 && healthData.status === 'healthy') {
+        healthData.status = 'warning';
+      }
+
+      res.json(healthData);
     } catch (error) {
-      next(error);
+      console.error('Health check error:', error);
+      res.status(503).json({
+        status: 'unhealthy',
+        timestamp: new Date(),
+        error: 'Health check failed'
+      });
     }
   }
 
@@ -35,26 +79,40 @@ export default class SystemController {
     try {
       const [
         totalUsers,
+        activeUsers,
         totalSubmissions,
+        pendingSubmissions,
         totalCountries,
-        recentSubmissions
+        activeCountries
       ] = await Promise.all([
         User.countDocuments(),
+        User.countDocuments({ isActive: true }),
         Submission.countDocuments(),
+        Submission.countDocuments({ status: 'pending' }),
         CountryStats.countDocuments(),
-        Submission.find()
-          .sort({ createdAt: -1 })
-          .limit(10)
-          .populate('submitter', 'username')
+        CountryStats.countDocuments({ totalSubmissions: { $gt: 0 } })
       ]);
 
-      res.status(200).json({
-        success: true,
-        stats: {
-          totalUsers,
-          totalSubmissions,
-          totalCountries,
-          recentSubmissions
+      res.json({
+        users: {
+          total: totalUsers,
+          active: activeUsers,
+          inactive: totalUsers - activeUsers
+        },
+        submissions: {
+          total: totalSubmissions,
+          pending: pendingSubmissions,
+          processed: totalSubmissions - pendingSubmissions
+        },
+        countries: {
+          total: totalCountries,
+          active: activeCountries,
+          inactive: totalCountries - activeCountries
+        },
+        system: {
+          uptime: process.uptime(),
+          memory: process.memoryUsage(),
+          timestamp: new Date()
         }
       });
     } catch (error) {
@@ -63,12 +121,61 @@ export default class SystemController {
   }
 
   static async getSystemLogs(req, res, next) {
-    // Basic implementation - logs would typically come from external service
-    res.status(200).json({
-      success: true,
-      logs: [],
-      message: 'System logs endpoint - implement with external logging service'
-    });
+    try {
+      const page = parseInt(req.query.page) || 1;
+      const limit = parseInt(req.query.limit) || 50;
+      const skip = (page - 1) * limit;
+      
+      const filter = {};
+      if (req.query.startDate || req.query.endDate) {
+        filter.createdAt = {};
+        if (req.query.startDate) filter.createdAt.$gte = new Date(req.query.startDate);
+        if (req.query.endDate) filter.createdAt.$lte = new Date(req.query.endDate);
+      }
+
+      // Recent submission activity, presented as logs
+      const [recentActivities, total] = await Promise.all([
+        Submission.find(filter)
+          .select('id title status createdAt verificationDate countryCode userId verifiedBy')
+          .populate('userId', 'username email country')
+          .populate('verifiedBy', 'username email country')
+          .sort({ createdAt: -1 })
+          .skip(skip)
+          .limit(limit)
+          .lean(),
+        Submission.countDocuments(filter)
+      ]);
+
+      const logs = recentActivities.map((submission) => ({
+        timestamp: submission.createdAt,
+        level: 'info',
+        action: 'submission_created',
+        details: {
+          submissionId: submission.id || submission._id,
+          title: submission.title,
+          country: submission.countryCode,
+          status: submission.status,
+          submitter: submission.userId?.username,
+          verifier: submission.verifiedBy?.username,
+          verifiedAt: submission.verificationDate
+        }
+      }));
+
+      res.json({
+        success: true,
+        data: {
+          logs,
+          pagination: {
+            current: page,
+            pages: Math.ceil(total / limit),
+            total,
+            limit
+          }
+        }
+      });
+    } catch (error) {
+      next(error);
+    }
   }
 
   static async maintainDatabase(req, res, next) {
