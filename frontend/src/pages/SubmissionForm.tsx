@@ -122,9 +122,9 @@ export const SubmissionForm: React.FC = () => {
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-12">
-      <div className="mb-8">
+      <div className="mb-8 text-center">
         <h1 className="mb-2">Submit Reference for Verification</h1>
-        <p className="text-gray-600">
+        <p className="text-muted-foreground">
           Help improve Wikipedia's source quality by submitting references for community review.
         </p>
       </div>
@@ -175,7 +175,7 @@ export const SubmissionForm: React.FC = () => {
                   onChange={(e) => setUrl(e.target.value)}
                   required
                 />
-                <p className="text-sm text-gray-500">
+                <p className="text-sm text-muted-foreground">
                   Enter the complete URL of the reference source
                 </p>
               </div>
@@ -241,7 +241,7 @@ export const SubmissionForm: React.FC = () => {
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-muted-foreground">
                 Country-based verifiers will review this submission
               </p>
             </div>
@@ -261,7 +261,7 @@ export const SubmissionForm: React.FC = () => {
                       <span className="text-xl">📗</span>
                       <span>Primary Source</span>
                     </div>
-                    <p className="text-sm text-gray-500">
+                    <p className="text-sm text-muted-foreground">
                       Original research, historical documents, raw data
                     </p>
                   </Label>
@@ -305,7 +305,7 @@ export const SubmissionForm: React.FC = () => {
                 value={wikipediaArticle}
                 onChange={(e) => setWikipediaArticle(e.target.value)}
               />
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-muted-foreground">
                 Link to the Wikipedia article where this source is used
               </p>
             </div>
