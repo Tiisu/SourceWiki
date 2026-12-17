@@ -3,6 +3,7 @@ import { Routes, Route, Link } from "react-router-dom";
 
 
 import { AuthProvider } from "./lib/auth-context";
+import { ThemeProvider } from "./lib/theme-context";
 import { Navigation } from "./components/Navigation";
 import { CountryNavigation } from "./components/CountryNavigation";
 import { ProtectedRoute } from "./components/ProtectedRoute";
@@ -29,7 +30,7 @@ function AppContent() {
 
   return (
     <TooltipProvider>
-        <div className="min-h-screen bg-white flex flex-col">
+        <div className="min-h-screen bg-background flex flex-col">
           <Navigation />
           <CountryNavigation />
 
@@ -79,12 +80,12 @@ function AppContent() {
           <Toaster position="top-right" />
 
           {/* Footer */}
-          <footer className="border-t mt-16">
+          <footer className="border-t mt-16 bg-card">
             <div className="max-w-7xl mx-auto px-4 py-8">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                 <div>
                   <h3 className="mb-3">About WikiSourceVerifier</h3>
-                  <p className="text-sm text-gray-600">
+                  <p className="text-sm text-muted-foreground">
                     A community-driven platform for verifying Wikipedia
                     references and maintaining source quality standards.
                   </p>
@@ -113,7 +114,7 @@ function AppContent() {
 
                 <div>
                   <h3 className="mb-3">Resources</h3>
-                  <ul className="space-y-2 text-sm text-gray-600">
+                  <ul className="space-y-2 text-sm text-muted-foreground">
                     <li>Wikipedia Verifiability Guidelines</li>
                     <li>Reliable Sources Policy</li>
                     <li>Community Guidelines</li>
@@ -121,7 +122,7 @@ function AppContent() {
                 </div>
               </div>
 
-              <div className="mt-8 pt-8 border-t text-center text-sm text-gray-600">
+              <div className="mt-8 pt-8 border-t text-center text-sm text-muted-foreground">
                 <p>
                   © 2025 WikiSourceVerifier. Built for the Wikipedia community.
                 </p>
@@ -138,8 +139,10 @@ function AppContent() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <AppContent />
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
