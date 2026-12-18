@@ -21,6 +21,7 @@ export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [stats, setStats] = useState({ total: 0, pending: 0, approved: 0 });
+  const [contributorCount, setContributorCount] = useState(0);
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -43,6 +44,7 @@ export const LandingPage: React.FC = () => {
 
       if (leaderboardResponse.success) {
         setLeaderboard(leaderboardResponse.users);
+        setContributorCount(leaderboardResponse.count || 0);
       }
     } catch (error) {
       // Silent fail
@@ -183,7 +185,7 @@ export const LandingPage: React.FC = () => {
                     </div>
                   </div>
                   <div className="text-5xl font-bold mb-3">
-                    {loading ? "2" : stats.approved > 0 ? stats.approved : "2"}
+                    {loading ? "—" : stats.approved || "—"}
                   </div>
                   <div className="text-sm text-muted-foreground font-medium">
                     Verified Sources
@@ -202,7 +204,7 @@ export const LandingPage: React.FC = () => {
                     </div>
                   </div>
                   <div className="text-5xl font-bold mb-3">
-                    {loading ? "2" : stats.approved > 0 ? stats.approved : "2"}
+                    {loading ? "—" : contributorCount || "—"}
                   </div>
                   <div className="text-sm text-muted-foreground font-medium">
                     Active Contributors
@@ -221,7 +223,7 @@ export const LandingPage: React.FC = () => {
                     </div>
                   </div>
                   <div className="text-5xl font-bold mb-3">
-                    {loading ? "2" : stats.total > 0 ? stats.total : "2"}
+                    {loading ? "—" : stats.total || "—"}
                   </div>
                   <div className="text-sm text-muted-foreground font-medium">
                     Total Submissions
