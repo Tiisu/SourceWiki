@@ -102,13 +102,8 @@ export const SubmissionFormContent: React.FC<SubmissionFormContentProps> = ({ on
       });
 
       if (response.success) {
-        toast.success('Reference submitted successfully! (+10 points)');
+        toast.success('Reference submitted successfully!');
         
-        // Update user points locally
-        if (user) {
-          updateUser({ points: user.points + 10 });
-        }
-
         resetForm();
         
         if (onSuccess) {

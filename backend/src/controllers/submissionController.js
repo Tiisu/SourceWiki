@@ -40,10 +40,6 @@ export const createSubmission = async (req, res, next) => {
       submitter: req.user.id
     });
 
-    // Award points to user
-    await User.increment({ points: 10 }, { where: { id: req.user.id } });
-    const newBadges = await awardEarnedBadgesSafely(req.user.id);
-
     // Email is included so we can send the notification
     const populatedSubmission = await Submission.findByPk(submission.id, {
       include: [includeSubmitter(['username', 'country', 'email'])]
@@ -87,8 +83,7 @@ export const createSubmission = async (req, res, next) => {
 
     res.status(201).json({
       success: true,
-      submission: populatedSubmission,
-      newBadges
+      submission: populatedSubmission
     });
   } catch (error) {
     next(error);
@@ -283,32 +278,55 @@ export const verifySubmission = async (req, res, next) => {
 
     await submission.save();
 
+    // Award points and badges based on verification result
     if (status === 'approved') {
       const points = credibility === 'credible' ? 25 : 10;
       await User.increment({ points }, { where: { id: submission.submitter } });
+      
+      // Verifier gets points for reviewing
+      await User.increment({ points: 5 }, { where: { id: req.user.id } });
+      
+      // Award badges for the submitter (points / credible count) and the verifier (review count)
+      await awardEarnedBadgesSafely(submission.submitter);
+      const newBadges = await awardEarnedBadgesSafely(req.user.id);
+
+      submission = await Submission.findByPk(submission.id, {
+        include: [includeSubmitter(['username', 'country']), includeVerifier(['username', 'country'])]
+      });
+
+      // Invalidate caches
+      await cacheService.invalidateSubmissions();
+      await cacheService.invalidateCountry(submission.country);
+      await cacheService.invalidateUsers(); // Leaderboard changed
+      await cacheService.del(cacheService.submissionKey(submission.id));
+
+      res.status(200).json({
+        success: true,
+        submission,
+        newBadges
+      });
+    } else {
+      // Rejected - no points awarded, but verifier still gets review credit
+      await User.increment({ points: 5 }, { where: { id: req.user.id } });
+      
+      // Award badges for verifier (review count increases)
+      const newBadges = await awardEarnedBadgesSafely(req.user.id);
+
+      submission = await Submission.findByPk(submission.id, {
+        include: [includeSubmitter(['username', 'country']), includeVerifier(['username', 'country'])]
+      });
+
+      // Invalidate caches
+      await cacheService.invalidateSubmissions();
+      await cacheService.invalidateCountry(submission.country);
+      await cacheService.del(cacheService.submissionKey(submission.id));
+
+      res.status(200).json({
+        success: true,
+        submission,
+        newBadges
+      });
     }
-
-    await User.increment({ points: 5 }, { where: { id: req.user.id } });
-
-    // Badges for the submitter (points / credible count) and the verifier (review count)
-    await awardEarnedBadgesSafely(submission.submitter);
-    const newBadges = await awardEarnedBadgesSafely(req.user.id);
-
-    submission = await Submission.findByPk(submission.id, {
-      include: [includeSubmitter(['username', 'country']), includeVerifier(['username', 'country'])]
-    });
-
-    // Invalidate caches
-    await cacheService.invalidateSubmissions();
-    await cacheService.invalidateCountry(submission.country);
-    await cacheService.invalidateUsers(); // Leaderboard changed
-    await cacheService.del(cacheService.submissionKey(submission.id));
-
-    res.status(200).json({
-      success: true,
-      submission,
-      newBadges
-    });
   } catch (error) {
     next(error);
   }
