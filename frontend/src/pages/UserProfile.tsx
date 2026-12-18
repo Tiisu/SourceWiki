@@ -238,7 +238,7 @@ useEffect(() => {
                     />
                   )}
                   {' '}
-                  {safeUser.country || 'Unknown'}
+                  {safeUser.country ? getCountryName(safeUser.country) : 'Unknown'}
                 </span>
                 <span className="flex items-center gap-1">
                   <Calendar className="h-4 w-4" />
