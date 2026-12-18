@@ -108,7 +108,7 @@ export const LandingPage: React.FC = () => {
                 <DropdownMenuTrigger asChild><button className="sw-login">My account <ChevronDown size={12} /></button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={() => navigate("/profile")}>My profile</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => navigate("/submit")}>Submit a source</DropdownMenuItem>
+                  {user.role === 'contributor' && <DropdownMenuItem onClick={() => navigate("/submit")}>Submit a source</DropdownMenuItem>}
                   {(user.role === "admin" || user.role === "verifier") && <DropdownMenuItem onClick={() => navigate("/admin")}>Verification dashboard</DropdownMenuItem>}
                   <DropdownMenuItem onClick={logout}>Log out</DropdownMenuItem>
                 </DropdownMenuContent>
@@ -131,7 +131,7 @@ export const LandingPage: React.FC = () => {
           <button onClick={() => { closeMenu(); navigate("/directory"); }}>Browse directory</button>
           {user ? <>
             <button onClick={() => { closeMenu(); navigate("/profile"); }}>My profile</button>
-            <button onClick={() => { closeMenu(); navigate("/submit"); }}>Submit a source</button>
+            {user.role === 'contributor' && <button onClick={() => { closeMenu(); navigate("/submit"); }}>Submit a source</button>}
             {(user.role === "admin" || user.role === "verifier") && <button onClick={() => { closeMenu(); navigate("/admin"); }}>Verification dashboard</button>}
             <button onClick={() => { closeMenu(); logout(); }}>Log out</button>
           </> : <button onClick={() => { closeMenu(); navigate("/auth"); }}>Create account</button>}

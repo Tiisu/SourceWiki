@@ -23,9 +23,14 @@ const listResponse = (res, { rows, count }, page, limit) =>
 
 // @desc    Create new submission
 // @route   POST /api/submissions
-// @access  Private
+// @access  Private (contributors only)
 export const createSubmission = async (req, res, next) => {
   try {
+    // Verifiers review sources, so they should not submit them
+    if (req.user.role === 'verifier' || req.user.role === 'admin') {
+      return next(new AppError('Verifiers and admins cannot submit sources', 403, ErrorCodes.UNAUTHORIZED_ACCESS));
+    }
+
     const { url, title, publisher, country, category, wikipediaArticle, fileType, fileName } = req.body;
 
     const submission = await Submission.create({
