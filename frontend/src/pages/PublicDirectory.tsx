@@ -1,4 +1,6 @@
+
 import { useState, useEffect, useMemo } from "react";
+import { Link } from "react-router-dom";
 import { Input } from "../components/ui/input";
 import { Button } from "../components/ui/button";
 import {
@@ -50,6 +52,19 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "../components/ui/pagination";
+import {
+  Search,
+  Filter,
+  ExternalLink,
+  Calendar,
+  BookOpen,
+  Eye,
+} from "lucide-react";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "../components/ui/tooltip";
 
 interface Submission {
   id: string;
@@ -72,19 +87,6 @@ interface Submission {
   createdAt: string;
   updatedAt: string;
 }
-import {
-  Search,
-  Filter,
-  ExternalLink,
-  Calendar,
-  Globe,
-  BookOpen,
-} from "lucide-react";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../components/ui/tooltip";
 
 export const PublicDirectory: React.FC = () => {
   const [submissions, setSubmissions] = useState<Submission[]>([]);
@@ -141,7 +143,6 @@ export const PublicDirectory: React.FC = () => {
   const filteredAndSortedSubmissions = useMemo(() => {
     let filtered = [...submissions];
 
-    // Search filter
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
       filtered = filtered.filter(
@@ -152,27 +153,22 @@ export const PublicDirectory: React.FC = () => {
       );
     }
 
-    // Country filter
     if (filterCountry !== "all") {
       filtered = filtered.filter((s) => s.country === filterCountry);
     }
 
-    // Category filter
     if (filterCategory !== "all") {
       filtered = filtered.filter((s) => s.category === filterCategory);
     }
 
-    // Status filter (already applied in API call, but keep for client-side filtering)
     if (filterStatus !== "all") {
       filtered = filtered.filter((s) => s.status === filterStatus);
     }
 
-    // Media type filter
     if (filterMediaType !== "all") {
       filtered = filtered.filter((s) => s.mediaType === filterMediaType);
     }
 
-    // Sorting
     filtered.sort((a, b) => {
       switch (sortBy) {
         case "date-desc":
@@ -194,7 +190,7 @@ export const PublicDirectory: React.FC = () => {
     searchQuery,
     filterCountry,
     filterCategory,
-    filterReliability,
+    filterStatus,
     filterMediaType,
     sortBy,
   ]);
@@ -325,7 +321,6 @@ export const PublicDirectory: React.FC = () => {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* Search */}
           <div className="relative">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
             <Input
@@ -337,7 +332,6 @@ export const PublicDirectory: React.FC = () => {
             />
           </div>
 
-          {/* Filters */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
             <Select value={filterCountry} onValueChange={setFilterCountry}>
               <SelectTrigger>
@@ -403,7 +397,6 @@ export const PublicDirectory: React.FC = () => {
             </Select>
           </div>
 
-          {/* View Toggle */}
           <div className="flex items-center justify-between">
             <div className="text-sm text-gray-600">
               Showing {filteredAndSortedSubmissions.length} of{" "}
@@ -470,11 +463,19 @@ export const PublicDirectory: React.FC = () => {
                     </TooltipContent>
                   </Tooltip>
                 </div>
+
                 <CardTitle className="text-lg line-clamp-2">
-                  {submission.title}
+                  <Link
+                    to={`/sources/${submission.id}`}
+                    className="hover:underline"
+                  >
+                    {submission.title}
+                  </Link>
                 </CardTitle>
+
                 <CardDescription>{submission.publisher}</CardDescription>
               </CardHeader>
+
               <CardContent className="space-y-3">
                 <div className="flex flex-wrap gap-2">
                   <Tooltip>
@@ -517,21 +518,24 @@ export const PublicDirectory: React.FC = () => {
                   </Badge>
                 </div>
 
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => window.open(submission.url, "_blank")}
-                      aria-label="Open source"
-                    >
-                      <ExternalLink className="h-4 w-4" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p className="text-sm">Open original source</p>
-                  </TooltipContent>
-                </Tooltip>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => window.open(submission.url, "_blank")}
+                    aria-label="Open source"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                    <span className="ml-1">Original Source</span>
+                  </Button>
+
+                  <Button variant="outline" size="sm" asChild>
+                    <Link to={`/sources/${submission.id}`}>
+                      <Eye className="h-4 w-4 mr-1" />
+                      Details
+                    </Link>
+                  </Button>
+                </div>
 
                 {submission.wikipediaArticle && (
                   <a
@@ -575,6 +579,7 @@ export const PublicDirectory: React.FC = () => {
                     <TableHead>Actions</TableHead>
                   </TableRow>
                 </TableHeader>
+
                 <TableBody>
                   {filteredAndSortedSubmissions.map((submission) => (
                     <TableRow key={submission.id}>
@@ -582,17 +587,25 @@ export const PublicDirectory: React.FC = () => {
                         <div className="max-w-xs">
                           <div className="flex items-center space-x-2">
                             <span>{getCategoryIcon(submission.category)}</span>
-                            <span className="truncate">{submission.title}</span>
+                            <Link
+                              to={`/sources/${submission.id}`}
+                              className="truncate hover:underline text-blue-600"
+                            >
+                              {submission.title}
+                            </Link>
                           </div>
                         </div>
                       </TableCell>
+
                       <TableCell>{submission.publisher}</TableCell>
+
                       <TableCell>
                         <Badge variant="outline">
                           {getCountryFlag(submission.country)}{" "}
                           {submission.country}
                         </Badge>
                       </TableCell>
+
                       <TableCell>
                         <Badge
                           variant="outline"
@@ -601,6 +614,7 @@ export const PublicDirectory: React.FC = () => {
                           {submission.category}
                         </Badge>
                       </TableCell>
+
                       <TableCell>
                         <Badge
                           variant="outline"
@@ -613,17 +627,28 @@ export const PublicDirectory: React.FC = () => {
                             : "❌ Unreliable"}
                         </Badge>
                       </TableCell>
+
                       <TableCell className="whitespace-nowrap text-sm">
                         {submission.verifiedDate}
                       </TableCell>
+
                       <TableCell>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => window.open(submission.url, "_blank")}
-                        >
-                          <ExternalLink className="h-4 w-4" />
-                        </Button>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => window.open(submission.url, "_blank")}
+                            aria-label="Open original source"
+                          >
+                            <ExternalLink className="h-4 w-4" />
+                          </Button>
+
+                          <Button variant="outline" size="sm" asChild>
+                            <Link to={`/sources/${submission.id}`}>
+                              Details
+                            </Link>
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -633,6 +658,7 @@ export const PublicDirectory: React.FC = () => {
           </CardContent>
         </Card>
       )}
+
       {/* Pagination */}
       {totalPages > 1 && (
         <div className="mt-12 flex flex-col items-center gap-4">
@@ -642,7 +668,6 @@ export const PublicDirectory: React.FC = () => {
 
           <Pagination>
             <PaginationContent>
-              {/* Previous */}
               <PaginationItem>
                 <PaginationPrevious
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
@@ -650,7 +675,6 @@ export const PublicDirectory: React.FC = () => {
                 />
               </PaginationItem>
 
-              {/* Page Numbers */}
               {Array.from({ length: totalPages }).map((_, index) => {
                 const pageNumber = index + 1;
 
@@ -674,7 +698,6 @@ export const PublicDirectory: React.FC = () => {
                 return null;
               })}
 
-              {/* Next */}
               <PaginationItem>
                 <PaginationNext
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
