@@ -8,7 +8,7 @@
  *       Password: DEMO_PASSWORD from .env, or "password123".
  *
  *   npm run create-user -- --username ama --email ama@example.com \
- *       --password secret123 --country GH --role admin
+ *       --YOUR_PASSWORD --country GH --role admin
  *       Creates one account. If the username already exists, its role,
  *       country, email and password are updated instead.
  *
