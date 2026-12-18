@@ -308,4 +308,148 @@ describe('Country Code Consistency', () => {
       expect(response.body.submissions.some(s => s.country === 'NG')).toBe(false);
     });
   });
+
+  describe('Email Routing', () => {
+    // Mock email service
+    let emailSpy;
+
+    beforeEach(() => {
+      // Mock sendEmail function to track calls
+      const emailService = require('../../src/services/emailService.js');
+      emailSpy = jest.spyOn(emailService, 'sendEmail').mockResolvedValue(true);
+    });
+
+    afterEach(() => {
+      emailSpy.mockRestore();
+    });
+
+    it('should route Ghana submissions to Ghana verifier email', async () => {
+      // Set Ghana verifier email in env
+      process.env.GHANA_VERIFIER_EMAIL = 'ghana-verifier@example.com';
+
+      await request(app)
+        .post('/api/submissions')
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({
+          url: 'https://example.com/ghana-article',
+          title: 'Ghana Test Article',
+          publisher: 'Test Publisher',
+          country: 'GH',
+          category: 'secondary'
+        })
+        .expect(201);
+
+      // Check that email was sent to Ghana verifier
+      expect(emailSpy).toHaveBeenCalled();
+      const verifierEmailCall = emailSpy.mock.calls.find(
+        call => call[0] === 'ghana-verifier@example.com'
+      );
+      expect(verifierEmailCall).toBeDefined();
+      expect(verifierEmailCall[1]).toContain('Action Required: New Submission for Ghana');
+      expect(verifierEmailCall[2]).toContain('Ghana'); // Display name, not "GH"
+    });
+
+    it('should route Nigeria submissions to Nigeria verifier email', async () => {
+      process.env.NIGERIA_VERIFIER_EMAIL = 'nigeria-verifier@example.com';
+
+      await request(app)
+        .post('/api/submissions')
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({
+          url: 'https://example.com/nigeria-article',
+          title: 'Nigeria Test Article',
+          publisher: 'Test Publisher',
+          country: 'NG',
+          category: 'secondary'
+        })
+        .expect(201);
+
+      expect(emailSpy).toHaveBeenCalled();
+      const verifierEmailCall = emailSpy.mock.calls.find(
+        call => call[0] === 'nigeria-verifier@example.com'
+      );
+      expect(verifierEmailCall).toBeDefined();
+      expect(verifierEmailCall[1]).toContain('Action Required: New Submission for Nigeria');
+      expect(verifierEmailCall[2]).toContain('Nigeria'); // Display name, not "NG"
+    });
+
+    it('should fallback to admin email for countries without specific verifier', async () => {
+      process.env.ADMIN_EMAIL = 'admin@example.com';
+
+      await request(app)
+        .post('/api/submissions')
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({
+          url: 'https://example.com/kenya-article',
+          title: 'Kenya Test Article',
+          publisher: 'Test Publisher',
+          country: 'KE',
+          category: 'secondary'
+        })
+        .expect(201);
+
+      expect(emailSpy).toHaveBeenCalled();
+      const verifierEmailCall = emailSpy.mock.calls.find(
+        call => call[0] === 'admin@example.com'
+      );
+      expect(verifierEmailCall).toBeDefined();
+      expect(verifierEmailCall[1]).toContain('Action Required: New Submission for Kenya');
+    });
+
+    it('should use country display name in email subject and body', async () => {
+      process.env.GHANA_VERIFIER_EMAIL = 'ghana-verifier@example.com';
+
+      await request(app)
+        .post('/api/submissions')
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({
+          url: 'https://example.com/test',
+          title: 'Test Article',
+          publisher: 'Test Publisher',
+          country: 'GH',
+          category: 'secondary'
+        })
+        .expect(201);
+
+      // Check submitter email
+      const submitterEmailCall = emailSpy.mock.calls.find(
+        call => call[0] === testUser.email
+      );
+      expect(submitterEmailCall[2]).toContain('Ghana');
+      expect(submitterEmailCall[2]).not.toContain('for GH');
+
+      // Check verifier email
+      const verifierEmailCall = emailSpy.mock.calls.find(
+        call => call[0] === 'ghana-verifier@example.com'
+      );
+      expect(verifierEmailCall[1]).toContain('Ghana');
+      expect(verifierEmailCall[1]).not.toContain('GH');
+      expect(verifierEmailCall[2]).toContain('Ghana');
+      expect(verifierEmailCall[2]).not.toContain('for GH');
+    });
+
+    it('should send emails to both submitter and verifier', async () => {
+      process.env.GHANA_VERIFIER_EMAIL = 'ghana-verifier@example.com';
+
+      await request(app)
+        .post('/api/submissions')
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({
+          url: 'https://example.com/test',
+          title: 'Test Article',
+          publisher: 'Test Publisher',
+          country: 'GH',
+          category: 'secondary'
+        })
+        .expect(201);
+
+      // Should have been called twice (submitter + verifier)
+      expect(emailSpy).toHaveBeenCalledTimes(2);
+
+      // Check both recipients
+      const recipients = emailSpy.mock.calls.map(call => call[0]);
+      expect(recipients).toContain(testUser.email);
+      expect(recipients).toContain('ghana-verifier@example.com');
+    });
+  });
 });
