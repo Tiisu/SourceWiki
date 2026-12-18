@@ -58,6 +58,50 @@ describe('Submissions API Integration Tests', () => {
       expect(response.body.success).toBe(false);
     });
 
+    it('should return 403 when verifier tries to submit', async () => {
+      const verifier = await createTestVerifier();
+      const authHeader = getAuthHeader(verifier);
+
+      const submissionData = {
+        url: 'https://example.com/article',
+        title: 'Test Article',
+        publisher: 'Test Publisher',
+        country: 'Ghana',
+        category: 'secondary'
+      };
+
+      const response = await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send(submissionData)
+        .expect(403);
+
+      expect(response.body.success).toBe(false);
+      expect(response.body.message).toContain('Verifiers and admins cannot submit sources');
+    });
+
+    it('should return 403 when admin tries to submit', async () => {
+      const admin = await createTestAdmin();
+      const authHeader = getAuthHeader(admin);
+
+      const submissionData = {
+        url: 'https://example.com/article',
+        title: 'Test Article',
+        publisher: 'Test Publisher',
+        country: 'Ghana',
+        category: 'secondary'
+      };
+
+      const response = await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send(submissionData)
+        .expect(403);
+
+      expect(response.body.success).toBe(false);
+      expect(response.body.message).toContain('Verifiers and admins cannot submit sources');
+    });
+
     it('should return 400 for missing required fields', async () => {
       const user = await createTestUser();
       const authHeader = getAuthHeader(user);

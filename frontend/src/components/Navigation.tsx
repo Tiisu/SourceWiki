@@ -49,7 +49,7 @@ export const Navigation: React.FC = () => {
               <DropdownMenuTrigger asChild><button className="app-nav-login">My Account <ChevronDown size={12} /></button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => navigate("/profile")}>My Profile</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setSubmissionModalOpen(true)}>Submit a source</DropdownMenuItem>
+                {user.role === 'contributor' && <DropdownMenuItem onClick={() => setSubmissionModalOpen(true)}>Submit a source</DropdownMenuItem>}
                 {(user.role === "admin" || user.role === "verifier") && <DropdownMenuItem onClick={() => navigate("/admin")}>Verification dashboard</DropdownMenuItem>}
                 <DropdownMenuItem onClick={logout}>Log out</DropdownMenuItem>
               </DropdownMenuContent>
@@ -68,7 +68,7 @@ export const Navigation: React.FC = () => {
               <a href="/#contributors" onClick={() => setMenuOpen(false)}>Contributors</a>
               <details className="app-nav-mobile-countries"><summary>All Countries <ChevronDown size={14} /></summary><div>{COUNTRIES.map((country) => <button key={country.code} onClick={() => selectCountry(country.code)}><span>{country.code}</span>{country.name}</button>)}</div></details>
               <button onClick={() => { setMenuOpen(false); navigate(user ? "/profile" : "/auth?mode=login"); }}>{user ? "My Profile" : "Login"}</button>
-              {user && <button onClick={() => { setMenuOpen(false); setSubmissionModalOpen(true); }}>Submit a source</button>}
+              {user && user.role === 'contributor' && <button onClick={() => { setMenuOpen(false); setSubmissionModalOpen(true); }}>Submit a source</button>}
               {user && (user.role === "admin" || user.role === "verifier") && <button onClick={() => { setMenuOpen(false); navigate("/admin"); }}>Verification dashboard</button>}
               {user && <button onClick={() => { setMenuOpen(false); logout(); }}>Log out</button>}
               <div className="app-nav-mobile-theme"><span>Appearance</span><ThemeToggle /></div>
