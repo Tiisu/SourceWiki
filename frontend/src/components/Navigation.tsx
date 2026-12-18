@@ -8,6 +8,7 @@ import {
   Award,
   Shield,
   LogIn,
+  Trophy,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { useState } from "react";
@@ -67,7 +68,14 @@ export const Navigation: React.FC = () => {
                 <Search className="h-4 w-4" aria-hidden="true" />
                 <span>Directory</span>
               </Button>
-
+<Button
+  variant={isActive("/leaderboard") ? "default" : "ghost"}
+  onClick={() => navigate("/leaderboard")}
+  className="flex items-center space-x-2"
+>
+  <Trophy className="h-4 w-4" aria-hidden="true" />
+  <span>Leaderboard</span>
+</Button>
               {user && (
                 <>
                   <Button
@@ -122,7 +130,17 @@ export const Navigation: React.FC = () => {
                     <Search className="mr-2 h-5 w-5" aria-hidden="true" />
                     Directory
                   </Button>
-
+<Button
+  variant={isActive("/leaderboard") ? "default" : "ghost"}
+  className="justify-start h-12"
+  onClick={() => {
+    navigate("/leaderboard");
+    setOpen(false);
+  }}
+>
+  <Trophy className="mr-2 h-5 w-5" aria-hidden="true" />
+  Leaderboard
+</Button>
                   {user && (
                     <>
                       <Button
