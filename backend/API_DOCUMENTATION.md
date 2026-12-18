@@ -1,10 +1,14 @@
 ﻿# WikiSource Verifier API Documentation
 
 ## Base URL
-```
-http://localhost:5000/api
-```
 
+**Local Development:**
+`http://localhost:5000/api`
+
+**Live API:**
+`https://sourcewiki.toolforge.org/api`
+
+---
 ## Global Endpoints (Root Level)
 
 These endpoints are accessible at the root URL (`http://localhost:5000`), outside the `/api` prefix.
@@ -266,6 +270,42 @@ Change user password.
   "user": { ... }
 }
 ```
+
+### Wikimedia Login
+
+SourceWiki allows users to log in using their Wikimedia accounts through OAuth.
+
+**Start Wikimedia Login**
+
+**GET** `/auth/wikimedia`
+
+Starts the Wikimedia login process. The user is redirected to Wikimedia to authorize access. A temporary state cookie is created to protect the login process against CSRF attacks.
+
+**Wikimedia Login Callback**
+
+**GET** `/auth/wikimedia/callback`
+
+Wikimedia redirects the user to this endpoint after authorization. The callback validates the state, exchanges the authorization code for an access token, retrieves the Wikimedia profile, and logs the user into SourceWiki or creates an account if necessary.
+
+On successful login, the user is redirected to the frontend authentication page with:
+
+`?wikimedia=success`
+
+If the user has not selected a country, `&needsCountry=1` is also included.
+
+**Callback Error Reasons**
+
+| Error | Meaning |
+|---|---|
+| `access_denied` | User denied or cancelled authorization. |
+| `invalid_state` | OAuth state or authorization code is missing or invalid. |
+| `token_exchange_failed` | Failed to exchange the authorization code for an access token. |
+| `profile_failed` | Failed to retrieve the Wikimedia profile or required profile information is missing. |
+| `account_inactive` | The SourceWiki account is inactive. |
+| `server_error` | An unexpected authentication error occurred. |
+
+If Wikimedia OAuth credentials are not configured, the login endpoint returns an error instead of redirecting the user.
+
 
 ---
 
