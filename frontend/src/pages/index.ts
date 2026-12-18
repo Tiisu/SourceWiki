@@ -5,4 +5,5 @@ export { AdminDashboard } from './AdminDashboard';
 export { PublicDirectory } from './PublicDirectory';
 export { UserProfile } from './UserProfile';
 export { CountryPage } from './CountryPage';
+export { Leaderboard } from './Leaderboard';
 export { NotFound } from './NotFound';
