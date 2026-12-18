@@ -48,6 +48,19 @@ export const LandingPage: React.FC = () => {
   const [query, setQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
 
+  // Redirect logged-in users to their dashboard
+  useEffect(() => {
+    if (user) {
+      // Verifiers and admins go to admin dashboard
+      if (user.role === 'verifier' || user.role === 'admin') {
+        navigate('/admin', { replace: true });
+      } else {
+        // Contributors go to directory (their main workspace)
+        navigate('/directory', { replace: true });
+      }
+    }
+  }, [user, navigate]);
+
   useEffect(() => {
     let active = true;
     Promise.allSettled([submissionApi.getStats(), userApi.getLeaderboard(undefined, 5)])
