@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, ExternalLink, Calendar, User, CheckCircle, XCircle, Clock, Globe, MapPin, Loader2 } from 'lucide-react';
@@ -25,18 +26,16 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
   useEffect(() => {
     const loadCountryData = async () => {
       if (!countryCode) return;
-      
+
       setLoading(true);
       setMetadataLoading(true);
-      
+
       try {
-        // Try to fetch from backend API first, fallback to local storage
         try {
           const response = await submissionApi.getAll({ country: countryCode });
           if (response.submissions) {
             setCountrySubmissions(response.submissions);
           } else {
-            // Fallback to local storage
             const allSubmissions = getSubmissions();
             const filtered = allSubmissions.filter(sub => sub.country === countryCode);
             setCountrySubmissions(filtered);
@@ -47,8 +46,7 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
           const filtered = allSubmissions.filter(sub => sub.country === countryCode);
           setCountrySubmissions(filtered);
         }
-        
-        // Fetch Wikidata metadata
+
         const metadata = await fetchWikidataCountryMetadata(countryCode, countryName);
         setCountryMetadata(metadata);
       } catch (error) {
@@ -78,13 +76,12 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
     );
   }
 
-  // Filter submissions by status
-  const verifiedSources = countrySubmissions.filter(sub => 
-    (sub.status === 'verified' || sub.status === 'approved') && 
+  const verifiedSources = countrySubmissions.filter(sub =>
+    (sub.status === 'verified' || sub.status === 'approved') &&
     (sub.reliability === 'credible' || sub.credibility === 'credible')
   );
   const pendingSources = countrySubmissions.filter(sub => sub.status === 'pending');
-  const unreliableSources = countrySubmissions.filter(sub => 
+  const unreliableSources = countrySubmissions.filter(sub =>
     sub.reliability === 'unreliable' || sub.credibility === 'unreliable' || sub.status === 'rejected'
   );
 
@@ -125,7 +122,7 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
               </Button>
             </Link>
           </div>
-          
+
           <div className="flex items-center space-x-4">
             {countryCode && (
               <div className="flex items-center">
@@ -178,8 +175,7 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
               </div>
             </div>
           </div>
-          
-          {/* Wikipedia/Wikidata Links */}
+
           <div className="mt-4 flex items-center space-x-4">
             <a
               href={countryMetadata?.wikipediaUrl || `https://en.wikipedia.org/wiki/${countryName.replace(/ /g, '_')}`}
@@ -219,7 +215,7 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
               </div>
             </CardContent>
           </Card>
-          
+
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center space-x-2">
@@ -231,7 +227,7 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
               </div>
             </CardContent>
           </Card>
-          
+
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center space-x-2">
@@ -243,7 +239,7 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
               </div>
             </CardContent>
           </Card>
-          
+
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center space-x-2">
@@ -271,6 +267,7 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
             </TabsTrigger>
           </TabsList>
 
+          {/* Verified Sources */}
           <TabsContent value="verified" className="space-y-4">
             {verifiedSources.length === 0 ? (
               <Card>
@@ -325,15 +322,23 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
                         <span>By {submission.submitterName}</span>
                         <Badge variant="outline">{submission.category}</Badge>
                       </div>
-                      <a
-                        href={submission.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center space-x-1 text-blue-600 hover:text-blue-800 text-sm"
-                      >
-                        <span>View Source</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
+                      <div className="flex items-center gap-4">
+                        <Link
+                          to={`/sources/${submission.id}`}
+                          className="flex items-center space-x-1 text-blue-600 hover:text-blue-800 text-sm"
+                        >
+                          <span>View Details</span>
+                        </Link>
+                        <a
+                          href={submission.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center space-x-1 text-blue-600 hover:text-blue-800 text-sm"
+                        >
+                          <span>View Source</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
                     </div>
                     {submission.verifierNotes && (
                       <div className="mt-3 p-3 bg-gray-50 rounded-md">
@@ -348,6 +353,7 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
             )}
           </TabsContent>
 
+          {/* Pending Sources */}
           <TabsContent value="pending" className="space-y-4">
             {pendingSources.length === 0 ? (
               <Card>
@@ -383,15 +389,23 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
                         <span>By {submission.submitterName}</span>
                         <Badge variant="outline">{submission.category}</Badge>
                       </div>
-                      <a
-                        href={submission.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center space-x-1 text-blue-600 hover:text-blue-800 text-sm"
-                      >
-                        <span>View Source</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
+                      <div className="flex items-center gap-4">
+                        <Link
+                          to={`/sources/${submission.id}`}
+                          className="flex items-center space-x-1 text-blue-600 hover:text-blue-800 text-sm"
+                        >
+                          <span>View Details</span>
+                        </Link>
+                        <a
+                          href={submission.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center space-x-1 text-blue-600 hover:text-blue-800 text-sm"
+                        >
+                          <span>View Source</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
                     </div>
                   </CardContent>
                 </Card>
@@ -399,6 +413,7 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
             )}
           </TabsContent>
 
+          {/* Unreliable Sources */}
           <TabsContent value="unreliable" className="space-y-4">
             {unreliableSources.length === 0 ? (
               <Card>
@@ -439,15 +454,23 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
                         <span>By {submission.submitterName}</span>
                         <Badge variant="outline">{submission.category}</Badge>
                       </div>
-                      <a
-                        href={submission.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center space-x-1 text-blue-600 hover:text-blue-800 text-sm"
-                      >
-                        <span>View Source</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
+                      <div className="flex items-center gap-4">
+                        <Link
+                          to={`/sources/${submission.id}`}
+                          className="flex items-center space-x-1 text-blue-600 hover:text-blue-800 text-sm"
+                        >
+                          <span>View Details</span>
+                        </Link>
+                        <a
+                          href={submission.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center space-x-1 text-blue-600 hover:text-blue-800 text-sm"
+                        >
+                          <span>View Source</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
                     </div>
                     {submission.verifierNotes && (
                       <div className="mt-3 p-3 bg-red-50 rounded-md border border-red-200">
