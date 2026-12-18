@@ -17,6 +17,7 @@ import adminRoutes from './routes/adminRoutes.js';
 import countryRoutes from './routes/countryRoutes.js';
 import systemRoutes from './routes/systemRoutes.js';
 import reportsRoutes from './routes/reportsRoutes.js';
+import notificationRoutes from './routes/notificationRoutes.js';
 import config from './config/config.js';
 import crypto from 'crypto';
 import cacheService from './services/cacheService.js';
@@ -120,6 +121,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/countries', countryRoutes);
 app.use('/api/system', systemRoutes);
 app.use('/api/reports', reportsRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Serve the built frontend (frontend/dist) when it exists, so the whole app
 // runs as one web service. Unknown non-API paths return index.html so
