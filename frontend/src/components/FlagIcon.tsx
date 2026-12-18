@@ -26,7 +26,7 @@ export const FlagIcon: React.FC<FlagIconProps> = ({
       src={`https://flagcdn.com/${lowerCode}.svg`}
       alt={countryName}
       title={countryName}
-      className={`inline-block object-cover ${sizeClasses[size]} ${className}`}
+      className={`inline-block shrink-0 rounded-[2px] border border-black/10 object-cover ${sizeClasses[size]} ${className}`}
       loading="lazy"
     />
   );
