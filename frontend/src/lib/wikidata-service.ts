@@ -46,7 +46,7 @@ const COUNTRY_WIKIDATA_IDS: { [key: string]: string } = {
 };
 
 /**
- * Fetch country metadata from Wikidata
+ * Fetch country metadata from Wikidata using the proper API endpoint that supports CORS
  */
 export async function fetchWikidataCountryMetadata(
   countryCode: string,
@@ -60,40 +60,83 @@ export async function fetchWikidataCountryMetadata(
   }
 
   try {
-    const response = await fetch(
-      `https://www.wikidata.org/wiki/Special:EntityData/${wikidataId}.json`
-    );
+    // Use the proper Wikidata API endpoint that supports CORS with origin=*
+    const url = new URL('https://www.wikidata.org/w/api.php');
+    url.searchParams.set('action', 'wbgetentities');
+    url.searchParams.set('ids', wikidataId);
+    url.searchParams.set('props', 'labels|descriptions|claims');
+    url.searchParams.set('languages', 'en');
+    url.searchParams.set('format', 'json');
+    url.searchParams.set('origin', '*');
+    
+    const response = await fetch(url.toString());
     
     if (!response.ok) {
       throw new Error('Failed to fetch Wikidata');
     }
 
     const data = await response.json();
-    const entity = data.entities[wikidataId];
+    const entity = data.entities?.[wikidataId];
 
     if (!entity) {
       throw new Error('Entity not found');
     }
 
     // Extract claims
-    const claims = entity.claims;
+    const claims = entity.claims || {};
+    
+    // For capital and region, we need to fetch the referenced entities
+    // This requires additional API calls, so we'll use a batch request
+    const referencedEntityIds: string[] = [];
+    
+    // Capital (P36)
+    const capitalId = claims.P36?.[0]?.mainsnak?.datavalue?.value?.id;
+    if (capitalId) referencedEntityIds.push(capitalId);
+    
+    // Continent (P30)
+    const continentId = claims.P30?.[0]?.mainsnak?.datavalue?.value?.id;
+    if (continentId) referencedEntityIds.push(continentId);
+    
+    // Official languages (P37) - get up to 3
+    const languageIds = claims.P37?.slice(0, 3)
+      .map((claim: any) => claim?.mainsnak?.datavalue?.value?.id)
+      .filter(Boolean) || [];
+    referencedEntityIds.push(...languageIds);
+    
+    // Fetch referenced entities if any
+    let referencedEntities: any = {};
+    if (referencedEntityIds.length > 0) {
+      const refUrl = new URL('https://www.wikidata.org/w/api.php');
+      refUrl.searchParams.set('action', 'wbgetentities');
+      refUrl.searchParams.set('ids', referencedEntityIds.join('|'));
+      refUrl.searchParams.set('props', 'labels');
+      refUrl.searchParams.set('languages', 'en');
+      refUrl.searchParams.set('format', 'json');
+      refUrl.searchParams.set('origin', '*');
+      
+      const refResponse = await fetch(refUrl.toString());
+      if (refResponse.ok) {
+        const refData = await refResponse.json();
+        referencedEntities = refData.entities || {};
+      }
+    }
     
     // Population (P1082)
     const population = extractPopulation(claims.P1082);
     
     // Capital (P36)
-    const capital = extractLabel(claims.P36, data.entities);
+    const capital = capitalId ? referencedEntities[capitalId]?.labels?.en?.value : undefined;
     
     // Official language (P37)
-    const languages = extractLanguages(claims.P37, data.entities);
+    const languages = extractLanguagesFromEntities(languageIds, referencedEntities, claims.P37?.length || 0);
     
-    // Located in continent (P30) or part of (P361)
-    const region = extractRegion(claims.P30, data.entities);
+    // Located in continent (P30)
+    const region = continentId ? referencedEntities[continentId]?.labels?.en?.value : undefined;
     
     // Description
     const description = entity.descriptions?.en?.value || '';
     
-    // Official name (P1448)
+    // Official name
     const officialName = entity.labels?.en?.value || countryName;
 
     return {
@@ -172,6 +215,25 @@ function extractLanguages(languageClaims: any, entities: any): string | undefine
   if (languages.length === 1) return languages[0];
   if (languages.length === 2) return languages.join(', ');
   return `${languages[0]}, ${languages[1]}, +${languageClaims.length - 2} more`;
+}
+
+/**
+ * Extract languages from already-fetched entities
+ */
+function extractLanguagesFromEntities(languageIds: string[], entities: any, totalCount: number): string | undefined {
+  if (!languageIds || languageIds.length === 0) return undefined;
+  
+  const languages = languageIds
+    .map((id: string) => entities[id]?.labels?.en?.value)
+    .filter(Boolean);
+  
+  if (languages.length === 0) return undefined;
+  if (languages.length === 1) return languages[0];
+  if (languages.length === 2) return languages.join(', ');
+  if (totalCount > languages.length) {
+    return `${languages.slice(0, 2).join(', ')}, +${totalCount - 2} more`;
+  }
+  return languages.join(', ');
 }
 
 /**
