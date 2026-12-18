@@ -3,6 +3,7 @@ import { sequelize } from '../src/config/database.js';
 import '../src/models/User.js';
 import '../src/models/Submission.js';
 import '../src/models/CountryStats.js';
+import '../src/models/Notification.js';
 
 // Fresh schema for each test file
 beforeAll(async () => {
