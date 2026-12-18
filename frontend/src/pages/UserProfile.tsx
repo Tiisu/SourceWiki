@@ -203,7 +203,7 @@ useEffect(() => {
 
         {/* HEADER */}
         <h1 className="text-4xl font-bold mb-2">User Dashboard</h1>
-        <p className="text-gray-600 mb-8">
+        <p className="text-muted-foreground mb-8">
           Track your submissions, points, and achievements
         </p>
 
@@ -291,7 +291,7 @@ useEffect(() => {
             <CardContent className="pt-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-gray-500">Total Submissions</p>
+                  <p className="text-sm text-muted-foreground">Total Submissions</p>
                   <p className="text-2xl font-bold">{stats.total}</p>
                 </div>
                 <Activity className="h-8 w-8 text-blue-600" />
@@ -355,7 +355,7 @@ useEffect(() => {
                       <span className="text-sm font-bold text-blue-600">{safeUser.points} pts</span>
                     </div>
                     <Progress value={(safeUser.points / 1000) * 100} className="h-3" />
-                    <p className="text-xs text-gray-500 mt-1">
+                    <p className="text-xs text-muted-foreground mt-1">
                       {1000 - safeUser.points} points until Top Contributor
                     </p>
                   </div>
@@ -395,7 +395,7 @@ useEffect(() => {
                           <p className="font-bold text-lg">
                             {BADGE_RULES[earnedBadges.length].name}
                           </p>
-                          <p className="text-sm text-gray-600">
+                          <p className="text-sm text-muted-foreground">
                             {BADGE_RULES[earnedBadges.length].description}
                           </p>
                         </div>
@@ -408,7 +408,7 @@ useEffect(() => {
                         }
                         className="h-3"
                       />
-                      <p className="text-sm text-gray-500 mt-2">
+                      <p className="text-sm text-muted-foreground mt-2">
                         {BADGE_RULES[earnedBadges.length].pointsRequired - safeUser.points} points to go
                       </p>
                     </div>
@@ -416,7 +416,7 @@ useEffect(() => {
                     <div className="text-center py-6">
                       <Trophy className="h-16 w-16 mx-auto mb-4 text-yellow-600" />
                       <p className="font-bold text-lg mb-2">All Badges Earned! 🎉</p>
-                      <p className="text-gray-600">You've unlocked every achievement. Amazing work!</p>
+                      <p className="text-muted-foreground">You've unlocked every achievement. Amazing work!</p>
                     </div>
                   )}
                 </CardContent>
@@ -434,7 +434,7 @@ useEffect(() => {
                   {submissions.submissions.length > 0 ? (
                     <div className="space-y-3">
                       {submissions.submissions.slice(0, 3).map(sub => (
-                        <div key={sub.id} className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
+                        <div key={sub.id} className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
                           {sub.status === 'verified' && <CheckCircle className="h-5 w-5 text-green-600" />}
                           {sub.status === 'pending' && <Clock className="h-5 w-5 text-yellow-600" />}
                           {sub.status === 'rejected' && <XCircle className="h-5 w-5 text-red-600" />}
@@ -449,7 +449,7 @@ useEffect(() => {
                       ))}
                     </div>
                   ) : (
-                    <p className="text-gray-500 text-center py-4">No activity yet</p>
+                    <p className="text-muted-foreground text-center py-4">No activity yet</p>
                   )}
                 </CardContent>
               </Card>
@@ -493,12 +493,12 @@ useEffect(() => {
                         {badge.icon}
                       </div>
                       <p className="font-bold text-lg mb-1">{badge.name}</p>
-                      <p className="text-sm text-gray-600 mb-3">
+                      <p className="text-sm text-muted-foreground mb-3">
                         {badge.description}
                       </p>
                       <div className="flex items-center justify-center gap-2 mb-2">
                         <Star className="h-4 w-4 text-yellow-600" />
-                        <span className="text-sm font-semibold text-gray-700">
+                        <span className="text-sm font-semibold">
                           {badge.pointsRequired} points
                         </span>
                       </div>
@@ -512,7 +512,7 @@ useEffect(() => {
                         </Badge>
                       )}
                       {!earned && (
-                        <p className="text-xs text-gray-500 mt-2">
+                        <p className="text-xs text-muted-foreground mt-2">
                           {badge.pointsRequired - safeUser.points} more points needed
                         </p>
                       )}
@@ -532,9 +532,9 @@ useEffect(() => {
             ) : submissions.submissions.length === 0 ? (
               <Card>
                 <CardContent className="py-12 text-center">
-                  <Activity className="h-12 w-12 mx-auto mb-4 text-gray-400" />
-                  <p className="text-gray-500 text-lg">No submissions yet</p>
-                  <p className="text-gray-400 text-sm mt-2">Start contributing to earn points and badges!</p>
+                  <Activity className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+                  <p className="text-muted-foreground text-lg">No submissions yet</p>
+                  <p className="text-muted-foreground/70 text-sm mt-2">Start contributing to earn points and badges!</p>
                 </CardContent>
               </Card>
             ) : (
@@ -555,8 +555,8 @@ useEffect(() => {
                               <XCircle className="h-5 w-5 text-red-600 mt-0.5 flex-shrink-0" />
                             )}
                             <div>
-                              <p className="font-semibold text-gray-900">{sub.title}</p>
-                              <p className="text-sm text-gray-500 mt-1">
+                              <p className="font-semibold">{sub.title}</p>
+                              <p className="text-sm text-muted-foreground mt-1">
                                 <Calendar className="h-3 w-3 inline mr-1" />
                                 {new Date(sub.submittedDate).toLocaleDateString('en-US', {
                                   year: 'numeric',
@@ -612,7 +612,7 @@ const Stat = ({ title, value }: { title: string; value: number }) => (
   <Card>
     <CardContent className="pt-6 text-center">
       <div className="text-2xl font-bold">{value}</div>
-      <p className="text-sm text-gray-500">{title}</p>
+      <p className="text-sm text-muted-foreground">{title}</p>
     </CardContent>
   </Card>
 );

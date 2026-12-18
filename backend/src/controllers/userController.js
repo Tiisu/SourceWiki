@@ -45,16 +45,20 @@ export const getLeaderboard = async (req, res, next) => {
     const where = { isActive: true };
     if (country) where.country = country;
 
-    const users = await User.findAll({
-      where,
-      attributes: ['id', 'username', 'country', 'role', 'points', 'badges', 'createdAt'],
-      order: [['points', 'DESC']],
-      limit
-    });
+    const [users, total] = await Promise.all([
+      User.findAll({
+        where,
+        attributes: ['id', 'username', 'country', 'role', 'points', 'badges', 'createdAt'],
+        order: [['points', 'DESC']],
+        limit
+      }),
+      User.count({ where })
+    ]);
 
     res.status(200).json({
       success: true,
       count: users.length,
+      total,
       users
     });
   } catch (error) {

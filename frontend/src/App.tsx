@@ -1,11 +1,10 @@
 import React, { useEffect } from "react";
-import { Routes, Route, Link } from "react-router-dom";
+import { Routes, Route, Link, useLocation } from "react-router-dom";
 
 
 import { AuthProvider } from "./lib/auth-context";
 import { ThemeProvider } from "./lib/theme-context";
 import { Navigation } from "./components/Navigation";
-import { CountryNavigation } from "./components/CountryNavigation";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 
 import {
@@ -24,6 +23,8 @@ import { initializeData } from './lib/mock-data';
 
 /* -------------------- App Content -------------------- */
 function AppContent() {
+  const location = useLocation();
+  const isLandingPage = location.pathname === "/";
   useEffect(() => {
     initializeData();
   }, []);
@@ -31,8 +32,7 @@ function AppContent() {
   return (
     <TooltipProvider>
         <div className="min-h-screen bg-background flex flex-col">
-          <Navigation />
-          <CountryNavigation />
+          {!isLandingPage && <Navigation />}
 
           <main className="flex-1">
             <Routes>
@@ -80,7 +80,7 @@ function AppContent() {
           <Toaster position="top-right" />
 
           {/* Footer */}
-          <footer className="border-t mt-16 bg-card">
+          {!isLandingPage && <footer className="border-t mt-16 bg-card">
             <div className="max-w-7xl mx-auto px-4 py-8">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                 <div>
@@ -115,9 +115,9 @@ function AppContent() {
                 <div>
                   <h3 className="mb-3">Resources</h3>
                   <ul className="space-y-2 text-sm text-muted-foreground">
-                    <li>Wikipedia Verifiability Guidelines</li>
-                    <li>Reliable Sources Policy</li>
-                    <li>Community Guidelines</li>
+                    <li><a href="https://en.wikipedia.org/wiki/Wikipedia:Verifiability" target="_blank" rel="noreferrer" className="hover:underline">Wikipedia Verifiability Guidelines</a></li>
+                    <li><a href="https://en.wikipedia.org/wiki/Wikipedia:Reliable_sources" target="_blank" rel="noreferrer" className="hover:underline">Reliable Sources Policy</a></li>
+                    <li><Link to="/#how-it-works" className="hover:underline">Community Guidelines</Link></li>
                   </ul>
                 </div>
               </div>
@@ -131,7 +131,7 @@ function AppContent() {
                 </p>
               </div>
             </div>
-          </footer>
+          </footer>}
         </div>
     </TooltipProvider>
   );
