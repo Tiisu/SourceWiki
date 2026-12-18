@@ -19,6 +19,10 @@ const TEST_CLASSES = [
   { name: 'bg-gradient-to-br', pattern: /\.bg-gradient-to-br\{[^}]*background-image[^}]*\}/, description: 'Gradient direction' },
   { name: 'grid-cols-3', pattern: /\.grid-cols-3\{[^}]*grid-template-columns[^}]*\}/, description: 'Grid layout' },
   { name: 'h-9', pattern: /\.h-9\{[^}]*height[^}]*\}/, description: 'Fixed height' },
+  { name: '@keyframes enter', pattern: /@keyframes enter/, description: 'Animation enter keyframe' },
+  { name: '@keyframes exit', pattern: /@keyframes exit/, description: 'Animation exit keyframe' },
+  { name: 'animate-in', pattern: /animate-in/, description: 'Animation enter utility (from tailwindcss-animate)' },
+  { name: 'fade-in', pattern: /fade-in/, description: 'Fade in animation (from tailwindcss-animate)' },
 ];
 
 console.log('🔍 Verifying Tailwind CSS Integration\n');
