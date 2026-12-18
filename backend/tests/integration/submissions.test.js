@@ -409,7 +409,7 @@ describe('Submissions API Integration Tests', () => {
 
     it('should not award points to submitter on rejection', async () => {
       const submitter = await createTestUser({ points: 0 });
-      const verifier = await createTestVerifier();
+      const verifier = await createTestVerifier({ points: 0 });
       const authHeader = getAuthHeader(verifier);
       const submission = await createTestSubmission({ 
         submitter: submitter._id, 
@@ -433,6 +433,10 @@ describe('Submissions API Integration Tests', () => {
       const User = (await import('../../src/models/User.js')).default;
       const updatedSubmitter = await User.findByPk(submitter._id);
       expect(updatedSubmitter.points).toBe(0);
+
+      // Check verifier received 5 points for reviewing
+      const updatedVerifier = await User.findByPk(verifier._id);
+      expect(updatedVerifier.points).toBe(5);
     });
 
     it('should not award points on submission creation', async () => {

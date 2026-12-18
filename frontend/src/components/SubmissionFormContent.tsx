@@ -4,7 +4,6 @@ import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { RadioGroup, RadioGroupItem } from './ui/radio-group';
-import { useAuth } from '../lib/auth-context';
 import { COUNTRIES } from '../lib/mock-data';
 import { submissionApi } from '../lib/api';
 import { toast } from 'sonner';
@@ -17,7 +16,6 @@ interface SubmissionFormContentProps {
 }
 
 export const SubmissionFormContent: React.FC<SubmissionFormContentProps> = ({ onSuccess, onCancel }) => {
-  const { user, updateUser } = useAuth();
   const [submissionType, setSubmissionType] = useState<'url' | 'pdf'>('url');
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
