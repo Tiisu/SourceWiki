@@ -34,6 +34,8 @@ import {
 import { useAuth } from '../lib/auth-context';
 import { submissionApi, userApi } from '../lib/api';
 import { toast } from 'sonner';
+import { FlagIcon } from '../components/FlagIcon';
+import { getCountryName, getCountryCode } from '../lib/mock-data';
 
 /* ------------------ TYPES ------------------ */
 
@@ -68,19 +70,6 @@ interface Submission {
   page?: number;
   pages?: number;
 }
-
-/* ------------------ HELPERS ------------------ */
-
-const getCountryFlag = (country?: string) => {
-  const flags: Record<string, string> = {
-    Botswana: '🇧🇼',
-    USA: '🇺🇸',
-    UK: '🇬🇧',
-    Kenya: '🇰🇪',
-    Nigeria: '🇳🇬',
-  };
-  return country ? flags[country] ?? '🌍' : '🌍';
-};
 
 /* ------------------ COMPONENT ------------------ */
 
@@ -241,7 +230,14 @@ useEffect(() => {
                 )}
                 <span className="flex items-center gap-1">
                   <MapPin className="h-4 w-4" />
-                  {getCountryFlag(safeUser.country)}{' '}
+                  {safeUser.country && (
+                    <FlagIcon 
+                      countryCode={getCountryCode(safeUser.country)} 
+                      countryName={getCountryName(safeUser.country)} 
+                      size="sm" 
+                    />
+                  )}
+                  {' '}
                   {safeUser.country || 'Unknown'}
                 </span>
                 <span className="flex items-center gap-1">

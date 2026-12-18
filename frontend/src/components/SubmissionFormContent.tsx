@@ -5,10 +5,12 @@ import { Label } from './ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { RadioGroup, RadioGroupItem } from './ui/radio-group';
 import { COUNTRIES } from '../lib/mock-data';
+import { FlagIcon } from './FlagIcon';
 import { submissionApi } from '../lib/api';
 import { toast } from 'sonner';
 import { Upload, Link2, FileText, CheckCircle, AlertCircle } from 'lucide-react';
 import { Alert, AlertDescription } from './ui/alert';
+import { useAuth } from '../lib/auth-context';
 
 interface SubmissionFormContentProps {
   onSuccess?: () => void;
@@ -221,7 +223,10 @@ export const SubmissionFormContent: React.FC<SubmissionFormContentProps> = ({ on
           <SelectContent>
             {COUNTRIES.map((c) => (
               <SelectItem key={c.code} value={c.code}>
-                {c.flag} {c.name}
+                <div className="flex items-center gap-2">
+                  <FlagIcon countryCode={c.code} countryName={c.name} size="sm" />
+                  <span>{c.name}</span>
+                </div>
               </SelectItem>
             ))}
           </SelectContent>
