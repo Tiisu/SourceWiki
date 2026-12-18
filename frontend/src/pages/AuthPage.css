@@ -1,0 +1,128 @@
+.auth-page {
+  position: relative;
+  min-height: calc(100vh - 58px);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 38px 18px;
+  background:
+    radial-gradient(ellipse 430px 260px at 0% 0%, #e2ecff 0%, #eaf1ff 54%, transparent 100%),
+    radial-gradient(ellipse 390px 260px at 100% 100%, #e5edff 0%, #eef3ff 54%, transparent 100%),
+    #fbfcff;
+  color: #20242b;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.auth-card, .auth-onboarding-card {
+  width: min(100%, 420px);
+  padding: 27px 29px 22px;
+  border: 1px solid #e7eaf0;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .96);
+  box-shadow: 0 12px 38px rgba(30, 57, 104, .06);
+  text-align: center;
+}
+.auth-brand-mark {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 9px;
+  border-radius: 50%;
+  background: #f0f4ff;
+  color: #2859d8;
+}
+.auth-card h1 {
+  margin: 0;
+  color: #20242b;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -.35px;
+  line-height: 1.3;
+}
+.auth-intro {
+  margin: 5px 0 17px;
+  color: #747d8b;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.auth-wikimedia {
+  width: 100%;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid #e4e8ef;
+  border-radius: 7px;
+  background: white;
+  color: #414a58;
+  font: 550 11px/1.2 Inter, ui-sans-serif, system-ui, sans-serif;
+  cursor: pointer;
+  transition: background .16s, border-color .16s;
+}
+.auth-wikimedia:hover { border-color: #c8d5f5; background: #f8faff; }
+.auth-wikimedia:disabled { opacity: .6; cursor: not-allowed; }
+.auth-wikimedia svg { color: #4b5a70; }
+.auth-wikimedia-note { margin: 5px 0 0; color: #9299a4; font-size: 9px; line-height: 1.4; }
+.auth-divider { position: relative; margin: 15px 0 12px; color: #656d79; font-size: 9px; line-height: 1; text-align: center; }
+.auth-divider::before { position: absolute; top: 50%; right: 0; left: 0; height: 1px; background: #eceef2; content: ""; }
+.auth-divider span { position: relative; padding-inline: 10px; background: #fff; }
+.auth-form { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.auth-field { display: flex; flex-direction: column; gap: 4px; }
+.auth-field label { color: #4a515c; font-size: 10px; font-weight: 550; line-height: 1.3; }
+.auth-input { width: 100%; height: 36px; padding: 0 11px; border: 1px solid #e6e9ef; border-radius: 6px; background: #f7f8fa; color: #242a33; font: 400 11px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; box-shadow: none; }
+.auth-input::placeholder { color: #9ba2ad; }
+.auth-input:focus-visible { border-color: #7896eb; outline: 2px solid #2859d830; outline-offset: 1px; }
+.auth-select-trigger { justify-content: space-between; }
+.auth-agreement, .auth-demo { margin: 1px 0 0; padding: 10px 11px; border-radius: 7px; background: #f5f8ff; color: #66748c; font-size: 9px; line-height: 1.5; }
+.auth-demo { background: #f5f8ff; }
+.auth-demo strong { color: #3f5d9e; }
+.auth-primary { width: 100%; min-height: 37px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 6px; background: #2859d8; color: white; font-size: 11px; font-weight: 600; }
+.auth-primary:hover { background: #1f4fca; }
+.auth-primary:disabled { opacity: .65; }
+.auth-switch-copy { display: flex; justify-content: center; gap: 5px; margin: 14px 0 0; color: #818995; font-size: 10px; }
+.auth-switch-copy button { padding: 0; border: 0; background: transparent; color: #2859d8; font: 600 10px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
+.auth-switch-copy button:hover { text-decoration: underline; }
+.auth-onboarding-wrap { width: min(100%, 420px); }
+.auth-onboarding-card { padding: 20px 24px; text-align: left; }
+.auth-onboarding-card [data-slot="card-title"] { color: #242a33; font-size: 18px; }
+.auth-onboarding-card [data-slot="card-description"] { color: #747d8b; font-size: 12px; line-height: 1.6; }
+.auth-onboarding-card [data-slot="label"] { font-size: 11px; }
+.auth-onboarding-card [data-slot="select-trigger"] { min-height: 38px; }
+.auth-loading { color: #526075; font-size: 13px; }
+.auth-page :focus-visible { outline-color: #2859d8; }
+.dark .auth-page {
+  background:
+    radial-gradient(ellipse 430px 260px at 0% 0%, #202d49 0%, #1a2438 54%, transparent 100%),
+    radial-gradient(ellipse 390px 260px at 100% 100%, #202d49 0%, #1a2438 54%, transparent 100%),
+    #121721;
+  color: #e7edf5;
+}
+.dark .auth-card, .dark .auth-onboarding-card { border-color: #30394a; background: rgba(25, 32, 45, .97); }
+.dark .auth-card h1, .dark .auth-onboarding-card [data-slot="card-title"] { color: #eef2f8; }
+.dark .auth-intro, .dark .auth-onboarding-card [data-slot="card-description"] { color: #aab5c7; }
+.dark .auth-brand-mark { background: #253454; color: #9eb5ff; }
+.dark .auth-wikimedia { border-color: #3b465a; background: #202838; color: #e3e9f2; }
+.dark .auth-wikimedia:hover { background: #27334a; }
+.dark .auth-divider::before { background: #343e50; }
+.dark .auth-divider span { background: #19202d; color: #b2bdce; }
+.dark .auth-field label { color: #c6cfdd; }
+.dark .auth-input { border-color: #3b4658; background: #202838; color: #e8edf5; }
+.dark .auth-input::placeholder { color: #9aa7ba; }
+.dark .auth-agreement, .dark .auth-demo { background: #202b40; color: #bdc9de; }
+.dark .auth-demo strong { color: #b2c5ff; }
+.dark .auth-switch-copy { color: #aab5c7; }
+.dark .auth-divider span { background: #19202d; }
+@media (max-width: 640px) {
+  .auth-page { min-height: calc(100vh - 53px); padding: 25px 15px; }
+  .auth-card, .auth-onboarding-card { padding: 23px 20px 19px; border-radius: 12px; }
+  .auth-card h1 { font-size: 20px; }
+  .auth-intro { margin-bottom: 14px; font-size: 10px; }
+  .auth-wikimedia { min-height: 38px; font-size: 12px; }
+  .auth-wikimedia-note { font-size: 9px; }
+  .auth-field label { font-size: 11px; }
+  .auth-input { height: 38px; font-size: 12px; }
+  .auth-agreement, .auth-demo { font-size: 10px; }
+  .auth-primary { min-height: 40px; font-size: 12px; }
+  .auth-switch-copy, .auth-switch-copy button { font-size: 11px; }
+}
