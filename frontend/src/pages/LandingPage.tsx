@@ -44,7 +44,7 @@ export const LandingPage: React.FC = () => {
 
       if (leaderboardResponse.success) {
         setLeaderboard(leaderboardResponse.users);
-        setContributorCount(leaderboardResponse.count || 0);
+        setContributorCount(leaderboardResponse.total || 0);
       }
     } catch (error) {
       // Silent fail
