@@ -285,9 +285,13 @@ export const LandingPage: React.FC = () => {
               <h2 className="text-gray-900 text-3xl font-semibold">
                 Top Contributors
               </h2>
-              <Button variant="outline" onClick={() => navigate("/directory")}>
-                View All
-              </Button>
+           <Button
+  variant="outline"
+  onClick={() => navigate("/leaderboard")}
+>
+  View Full Leaderboard
+  <ArrowRight className="h-4 w-4 ml-2" />
+</Button>
             </div>
             <Card>
               <CardContent className="p-0">
