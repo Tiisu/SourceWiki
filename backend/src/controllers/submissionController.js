@@ -1,4 +1,5 @@
 import { fn, col, literal } from 'sequelize';
+import { sequelize } from '../config/database.js';
 import Submission, { includeSubmitter, includeVerifier } from '../models/Submission.js';
 import User from '../models/User.js';
 import { paginate, searchAny } from '../models/helpers.js';
@@ -45,10 +46,6 @@ export const createSubmission = async (req, res, next) => {
       submitter: req.user.id
     });
 
-    // Award points to user
-    await User.increment({ points: 10 }, { where: { id: req.user.id } });
-    const newBadges = await awardEarnedBadgesSafely(req.user.id);
-
     // Email is included so we can send the notification
     const populatedSubmission = await Submission.findByPk(submission.id, {
       include: [includeSubmitter(['username', 'country', 'email'])]
@@ -92,8 +89,7 @@ export const createSubmission = async (req, res, next) => {
 
     res.status(201).json({
       success: true,
-      submission: populatedSubmission,
-      newBadges
+      submission: populatedSubmission
     });
   } catch (error) {
     next(error);
@@ -286,27 +282,44 @@ export const verifySubmission = async (req, res, next) => {
     submission.verifierNotes = verifierNotes;
     submission.verifiedAt = new Date();
 
-    await submission.save();
+    // Use transaction to ensure submission update and point awards are atomic
+    const transaction = await sequelize.transaction();
+    
+    try {
+      // Save submission
+      await submission.save({ transaction });
 
-    if (status === 'approved') {
-      const points = credibility === 'credible' ? 25 : 10;
-      await User.increment({ points }, { where: { id: submission.submitter } });
+      // Award points to submitter only if approved
+      if (status === 'approved') {
+        const points = credibility === 'credible' ? 25 : 10;
+        await User.increment({ points }, { where: { id: submission.submitter }, transaction });
+      }
+
+      // Verifier always gets points for reviewing
+      await User.increment({ points: 5 }, { where: { id: req.user.id }, transaction });
+
+      // Commit transaction
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw error;
     }
 
-    await User.increment({ points: 5 }, { where: { id: req.user.id } });
-
-    // Badges for the submitter (points / credible count) and the verifier (review count)
-    await awardEarnedBadgesSafely(submission.submitter);
+    // Award badges based on updated points (after transaction completes)
+    if (status === 'approved') {
+      await awardEarnedBadgesSafely(submission.submitter);
+    }
     const newBadges = await awardEarnedBadgesSafely(req.user.id);
 
+    // Reload submission with associations
     submission = await Submission.findByPk(submission.id, {
       include: [includeSubmitter(['username', 'country']), includeVerifier(['username', 'country'])]
     });
 
-    // Invalidate caches
+    // Invalidate caches (always needed since verifier gets points and submission changes)
     await cacheService.invalidateSubmissions();
     await cacheService.invalidateCountry(submission.country);
-    await cacheService.invalidateUsers(); // Leaderboard changed
+    await cacheService.invalidateUsers(); // Leaderboard changed (verifier points)
     await cacheService.del(cacheService.submissionKey(submission.id));
 
     res.status(200).json({
