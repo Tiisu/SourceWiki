@@ -6,7 +6,8 @@ import {
   updateUserRole,
   getUsers,
   deactivateUser,
-  activateUser
+  activateUser,
+  getBadgeRules
 } from '../controllers/userController.js';
 import { protect, authorize } from '../middleware/auth.js';
 import { cacheMiddleware, leaderboardCacheKey, userProfileCacheKey } from '../middleware/cache.js';
@@ -14,6 +15,7 @@ import { cacheMiddleware, leaderboardCacheKey, userProfileCacheKey } from '../mi
 const router = express.Router();
 
 router.get('/leaderboard', cacheMiddleware(300, leaderboardCacheKey), getLeaderboard);
+router.get('/badges/rules', cacheMiddleware(3600, () => 'badge-rules'), getBadgeRules);
 router.get('/', protect, authorize('admin'), getUsers);
 router.get('/:id', cacheMiddleware(300, userProfileCacheKey), getUserProfile);
 

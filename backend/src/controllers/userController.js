@@ -5,6 +5,7 @@ import { STATUS_COUNT_ATTRIBUTES, toStatusCounts } from '../models/queries.js';
 import AppError from '../utils/AppError.js';
 import { ErrorCodes } from '../utils/errorCodes.js';
 import cacheService from '../services/cacheService.js';
+import { BADGE_RULES } from '../services/gamificationService.js';
 
 const notFound = (next) => next(new AppError('User not found', 404, ErrorCodes.RESOURCE_NOT_FOUND));
 
@@ -192,3 +193,26 @@ export const deactivateUser = setActive(false, 'User deactivated successfully');
 // @route   PUT /api/users/:id/activate
 // @access  Private (admin)
 export const activateUser = setActive(true, 'User activated successfully');
+
+// @desc    Get badge rules
+// @route   GET /api/users/badges/rules
+// @access  Public
+export const getBadgeRules = async (req, res, next) => {
+  try {
+    // Return badge rules without the earned() function
+    const rules = BADGE_RULES.map(({ id, name, icon, description }) => ({
+      id,
+      name,
+      icon,
+      description
+    }));
+
+    res.status(200).json({
+      success: true,
+      count: rules.length,
+      badges: rules
+    });
+  } catch (error) {
+    next(error);
+  }
+};

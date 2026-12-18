@@ -286,6 +286,8 @@ export const userApi = {
   deactivate: (id: string) => api.put(`/users/${id}/deactivate`),
 
   activate: (id: string) => api.put(`/users/${id}/activate`),
+
+  getBadgeRules: () => api.get('/users/badges/rules'),
 };
 
 export default api;
