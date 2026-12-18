@@ -18,9 +18,9 @@ export interface User {
 interface AuthContextType {
   user: User | null;
   loading: boolean;
-  login: (username: string, password: string) => Promise<boolean>;
+  login: (username: string, password: string) => Promise<{ success: boolean; user: User | null }>;
   logout: () => void;
-  register: (username: string, email: string, password: string, country: string) => Promise<boolean>;
+  register: (username: string, email: string, password: string, country: string) => Promise<{ success: boolean; user: User | null }>;
   updateUser: (updates: Partial<User>) => void;
   loginWithWikimedia: () => void;
 
@@ -50,7 +50,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     checkAuth();
   }, []);
 
-  const login = async (username: string, password: string): Promise<boolean> => {
+  const login = async (username: string, password: string): Promise<{ success: boolean; user: User | null }> => {
     try {
       const response = await authApi.login(username, password);
       
@@ -58,14 +58,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         api.setTokens(response.accessToken, response.refreshToken);
         setUser(response.user);
         toast.success('Login successful!');
-        return true;
+        return { success: true, user: response.user };
       }
       
       toast.error('Invalid credentials');
-      return false;
+      return { success: false, user: null };
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Login failed');
-      return false;
+      return { success: false, user: null };
     }
   };
 
@@ -81,7 +81,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const register = async (username: string, email: string, password: string, country: string): Promise<boolean> => {
+  const register = async (username: string, email: string, password: string, country: string): Promise<{ success: boolean; user: User | null }> => {
     try {
       const response = await authApi.register(username, email, password, country);
       
@@ -89,14 +89,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         api.setTokens(response.accessToken, response.refreshToken);
         setUser(response.user);
         toast.success('Registration successful!');
-        return true;
+        return { success: true, user: response.user };
       }
       
       toast.error('Registration failed');
-      return false;
+      return { success: false, user: null };
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Registration failed');
-      return false;
+      return { success: false, user: null };
     }
   };
 

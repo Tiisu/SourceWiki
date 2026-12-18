@@ -6,7 +6,8 @@ import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
-import { COUNTRIES, getCountryName, getCountryFlag, getSubmissions, getCategoryIcon, getReliabilityColor, getStatusColor } from '../lib/mock-data';
+import { COUNTRIES, getCountryName, getSubmissions, getCategoryIcon, getReliabilityColor, getStatusColor } from '../lib/mock-data';
+import { FlagIcon } from '../components/FlagIcon';
 import { fetchWikidataCountryMetadata, WikidataCountryMetadata } from '../lib/wikidata-service';
 import { submissionApi } from '../lib/api';
 
@@ -21,7 +22,6 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
 
   const country = COUNTRIES.find(c => c.code === countryCode);
   const countryName = country ? country.name : 'Unknown Country';
-  const countryFlag = country ? country.flag : '🌍';
 
   useEffect(() => {
     const loadCountryData = async () => {
@@ -124,7 +124,11 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
           </div>
 
           <div className="flex items-center space-x-4">
-            <div className="text-6xl">{countryFlag}</div>
+            {countryCode && (
+              <div className="flex items-center">
+                <FlagIcon countryCode={countryCode} countryName={countryName} size="lg" className="scale-[2.5] ml-6" />
+              </div>
+            )}
             <div>
               <h1 className="text-3xl font-bold text-gray-900">
                 {countryMetadata?.officialName || countryName}

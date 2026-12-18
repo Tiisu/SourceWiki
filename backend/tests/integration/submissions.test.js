@@ -58,6 +58,50 @@ describe('Submissions API Integration Tests', () => {
       expect(response.body.success).toBe(false);
     });
 
+    it('should return 403 when verifier tries to submit', async () => {
+      const verifier = await createTestVerifier();
+      const authHeader = getAuthHeader(verifier);
+
+      const submissionData = {
+        url: 'https://example.com/article',
+        title: 'Test Article',
+        publisher: 'Test Publisher',
+        country: 'Ghana',
+        category: 'secondary'
+      };
+
+      const response = await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send(submissionData)
+        .expect(403);
+
+      expect(response.body.success).toBe(false);
+      expect(response.body.message).toContain('Verifiers and admins cannot submit sources');
+    });
+
+    it('should return 403 when admin tries to submit', async () => {
+      const admin = await createTestAdmin();
+      const authHeader = getAuthHeader(admin);
+
+      const submissionData = {
+        url: 'https://example.com/article',
+        title: 'Test Article',
+        publisher: 'Test Publisher',
+        country: 'Ghana',
+        category: 'secondary'
+      };
+
+      const response = await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send(submissionData)
+        .expect(403);
+
+      expect(response.body.success).toBe(false);
+      expect(response.body.message).toContain('Verifiers and admins cannot submit sources');
+    });
+
     it('should return 400 for missing required fields', async () => {
       const user = await createTestUser();
       const authHeader = getAuthHeader(user);
@@ -347,6 +391,122 @@ describe('Submissions API Integration Tests', () => {
         .expect(401);
 
       expect(response.body.success).toBe(false);
+    });
+
+    it('should award points to submitter only on approval', async () => {
+      const submitter = await createTestUser({ points: 0 });
+      const verifier = await createTestVerifier();
+      const authHeader = getAuthHeader(verifier);
+      const submission = await createTestSubmission({ 
+        submitter: submitter._id, 
+        status: 'pending' 
+      });
+
+      // Approve with credible rating (should award 25 points)
+      const response = await request(app)
+        .put(`/api/submissions/${submission._id}/verify`)
+        .set('Authorization', authHeader)
+        .send({
+          status: 'approved',
+          credibility: 'credible',
+          verifierNotes: 'Credible source'
+        })
+        .expect(200);
+
+      expect(response.body.success).toBe(true);
+      expect(response.body.submission.status).toBe('approved');
+
+      // Check submitter points were awarded
+      const User = (await import('../../src/models/User.js')).default;
+      const updatedSubmitter = await User.findByPk(submitter._id);
+      expect(updatedSubmitter.points).toBe(25);
+    });
+
+    it('should award points for unreliable approvals', async () => {
+      const submitter = await createTestUser({ points: 0 });
+      const verifier = await createTestVerifier();
+      const authHeader = getAuthHeader(verifier);
+      const submission = await createTestSubmission({ 
+        submitter: submitter._id, 
+        status: 'pending' 
+      });
+
+      // Approve with unreliable rating (should award 10 points)
+      const response = await request(app)
+        .put(`/api/submissions/${submission._id}/verify`)
+        .set('Authorization', authHeader)
+        .send({
+          status: 'approved',
+          credibility: 'unreliable',
+          verifierNotes: 'Source exists but not fully credible'
+        })
+        .expect(200);
+
+      expect(response.body.success).toBe(true);
+      expect(response.body.submission.status).toBe('approved');
+
+      // Check submitter points were awarded (10 for unreliable)
+      const User = (await import('../../src/models/User.js')).default;
+      const updatedSubmitter = await User.findByPk(submitter._id);
+      expect(updatedSubmitter.points).toBe(10);
+    });
+
+    it('should not award points to submitter on rejection', async () => {
+      const submitter = await createTestUser({ points: 0 });
+      const verifier = await createTestVerifier({ points: 0 });
+      const authHeader = getAuthHeader(verifier);
+      const submission = await createTestSubmission({ 
+        submitter: submitter._id, 
+        status: 'pending' 
+      });
+
+      // Reject submission
+      const response = await request(app)
+        .put(`/api/submissions/${submission._id}/verify`)
+        .set('Authorization', authHeader)
+        .send({
+          status: 'rejected',
+          verifierNotes: 'Source not reliable'
+        })
+        .expect(200);
+
+      expect(response.body.success).toBe(true);
+      expect(response.body.submission.status).toBe('rejected');
+
+      // Check submitter points remain at 0
+      const User = (await import('../../src/models/User.js')).default;
+      const updatedSubmitter = await User.findByPk(submitter._id);
+      expect(updatedSubmitter.points).toBe(0);
+
+      // Check verifier received 5 points for reviewing
+      const updatedVerifier = await User.findByPk(verifier._id);
+      expect(updatedVerifier.points).toBe(5);
+    });
+
+    it('should not award points on submission creation', async () => {
+      const user = await createTestUser({ points: 0 });
+      const authHeader = getAuthHeader(user);
+
+      const submissionData = {
+        url: 'https://example.com/article',
+        title: 'Test Article',
+        publisher: 'Test Publisher',
+        country: 'Ghana',
+        category: 'secondary'
+      };
+
+      const response = await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send(submissionData)
+        .expect(201);
+
+      expect(response.body.success).toBe(true);
+
+      // Check user points remain at 0 (no immediate points)
+      const User = (await import('../../src/models/User.js')).default;
+      const updatedUser = await User.findByPk(user._id);
+      expect(updatedUser.points).toBe(0);
     });
   });
 

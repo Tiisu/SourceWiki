@@ -1,4 +1,4 @@
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth-context';
 
 interface ProtectedRouteProps {
@@ -11,6 +11,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   requiredRoles 
 }) => {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   // Show nothing while checking authentication
   if (loading) {
@@ -24,9 +25,9 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     );
   }
 
-  // Redirect to auth if not logged in
+  // Redirect to auth if not logged in, with current location as redirect param
   if (!user) {
-    return <Navigate to="/auth" replace />;
+    return <Navigate to={`/auth?redirect=${encodeURIComponent(location.pathname)}`} replace />;
   }
 
   // Check role requirements if specified

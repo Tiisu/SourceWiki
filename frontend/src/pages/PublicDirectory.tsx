@@ -1,6 +1,6 @@
 
 import { useState, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { useSearchParams, Link } from "react-router-dom";
 import { Input } from "../components/ui/input";
 import { Button } from "../components/ui/button";
 import {
@@ -28,12 +28,13 @@ import {
 } from "../components/ui/table";
 import {
   COUNTRIES,
+  getCountryCode,
   getCategoryIcon,
   getCategoryColor,
-  getCountryFlag,
   getCountryName,
   getReliabilityColor,
 } from "../lib/mock-data";
+import { FlagIcon } from "../components/FlagIcon";
 import { submissionApi } from "../lib/api";
 import { toast } from "sonner";
 import {
@@ -89,8 +90,9 @@ interface Submission {
 }
 
 export const PublicDirectory: React.FC = () => {
+  const [searchParams] = useSearchParams();
   const [submissions, setSubmissions] = useState<Submission[]>([]);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(searchParams.get("search") || "");
   const [filterCountry, setFilterCountry] = useState<string>("all");
   const [filterCategory, setFilterCategory] = useState<string>("all");
   const [filterStatus, setFilterStatus] = useState<string>("approved");
@@ -262,9 +264,9 @@ export const PublicDirectory: React.FC = () => {
         </Breadcrumb>
       </div>
 
-      <div className="mb-8">
+      <div className="mb-8 text-center">
         <h1 className="mb-2">Verified Reference Directory</h1>
-        <p className="text-gray-600">
+        <p className="text-muted-foreground">
           Browse and search community-verified sources for Wikipedia articles
         </p>
       </div>
@@ -273,41 +275,41 @@ export const PublicDirectory: React.FC = () => {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm text-gray-600">
+            <CardTitle className="text-sm text-muted-foreground">
               Total Sources
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl">{stats.total}</div>
+            <div className="text-2xl font-semibold">{stats.total}</div>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm text-gray-600">Credible</CardTitle>
+            <CardTitle className="text-sm text-muted-foreground">Credible</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl text-green-600">{stats.credible}</div>
+            <div className="text-2xl font-semibold text-green-600 dark:text-green-500">{stats.credible}</div>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm text-gray-600">Countries</CardTitle>
+            <CardTitle className="text-sm text-muted-foreground">Countries</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl text-blue-600">{stats.countries}</div>
+            <div className="text-2xl font-semibold text-blue-600 dark:text-blue-500">{stats.countries}</div>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm text-gray-600">
+            <CardTitle className="text-sm text-muted-foreground">
               Primary Sources
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl text-purple-600">{stats.primary}</div>
+            <div className="text-2xl font-semibold text-purple-600 dark:text-purple-500">{stats.primary}</div>
           </CardContent>
         </Card>
       </div>
@@ -322,7 +324,7 @@ export const PublicDirectory: React.FC = () => {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               type="text"
               placeholder="Search by title, publisher, or URL..."
@@ -341,7 +343,10 @@ export const PublicDirectory: React.FC = () => {
                 <SelectItem value="all">All Countries</SelectItem>
                 {COUNTRIES.map((country) => (
                   <SelectItem key={country.code} value={country.code}>
-                    {country.flag} {country.name}
+                    <div className="flex items-center gap-2">
+                      <FlagIcon countryCode={country.code} countryName={country.name} size="sm" />
+                      <span>{country.name}</span>
+                    </div>
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -398,7 +403,7 @@ export const PublicDirectory: React.FC = () => {
           </div>
 
           <div className="flex items-center justify-between">
-            <div className="text-sm text-gray-600">
+            <div className="text-sm text-muted-foreground">
               Showing {filteredAndSortedSubmissions.length} of{" "}
               {submissions.length} sources
             </div>
@@ -426,9 +431,9 @@ export const PublicDirectory: React.FC = () => {
       {filteredAndSortedSubmissions.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
-            <Search className="h-12 w-12 text-gray-400 mb-4" />
-            <p className="text-lg mb-2">No sources found</p>
-            <p className="text-gray-500">
+            <Search className="h-12 w-12 text-muted-foreground mb-4" />
+            <p className="text-lg font-semibold mb-2">No sources found</p>
+            <p className="text-muted-foreground">
               Try adjusting your search or filters
             </p>
           </CardContent>
@@ -502,7 +507,7 @@ export const PublicDirectory: React.FC = () => {
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Badge variant="outline">
-                        {getCountryFlag(submission.country)}{" "}
+                        <FlagIcon countryCode={getCountryCode(submission.country)} countryName={getCountryName(submission.country)} size="sm" />{" "}
                         {submission.country}
                       </Badge>
                     </TooltipTrigger>
@@ -549,13 +554,13 @@ export const PublicDirectory: React.FC = () => {
                   </a>
                 )}
 
-                <div className="flex items-center space-x-2 text-xs text-gray-500 pt-2 border-t">
+                <div className="flex items-center space-x-2 text-xs text-muted-foreground pt-2 border-t">
                   <Calendar className="h-3 w-3" />
                   <span>Verified {submission.verifiedDate}</span>
                 </div>
 
                 {submission.verifierNotes && (
-                  <div className="bg-gray-50 p-2 rounded text-xs">
+                  <div className="bg-muted/50 p-2 rounded text-xs text-muted-foreground">
                     <p className="line-clamp-2">{submission.verifierNotes}</p>
                   </div>
                 )}
@@ -601,7 +606,7 @@ export const PublicDirectory: React.FC = () => {
 
                       <TableCell>
                         <Badge variant="outline">
-                          {getCountryFlag(submission.country)}{" "}
+                          <FlagIcon countryCode={getCountryCode(submission.country)} countryName={getCountryName(submission.country)} size="sm" />{" "}
                           {submission.country}
                         </Badge>
                       </TableCell>
@@ -662,7 +667,7 @@ export const PublicDirectory: React.FC = () => {
       {/* Pagination */}
       {totalPages > 1 && (
         <div className="mt-12 flex flex-col items-center gap-4">
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-muted-foreground">
             Page {page} of {totalPages}
           </p>
 

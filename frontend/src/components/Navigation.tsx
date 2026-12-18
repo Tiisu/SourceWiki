@@ -1,214 +1,84 @@
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import {
-  BookOpen,
-  Search,
-  Upload,
-  User,
-  LogOut,
-  Award,
-  Shield,
-  LogIn,
-} from "lucide-react";
-import { Button } from "./ui/button";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { Link, useNavigate, useLocation } from "react-router-dom";
+import { BookOpen, ChevronDown, Globe2, Menu } from "lucide-react";
 import { useAuth } from "../lib/auth-context";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "./ui/dropdown-menu";
-import { Badge } from "./ui/badge";
-import { Menu } from "lucide-react";
-import { Sheet, SheetContent, SheetTrigger } from "./ui/sheet";
-
-
-const countries = [
-  { name: 'Ghana', slug: 'ghana' },
-  { name: 'Nigeria', slug: 'nigeria' },
-  { name: 'Kenya', slug: 'kenya' },
-];
-
+import { COUNTRIES } from "../lib/mock-data";
+import { ThemeToggle } from "./ThemeToggle";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "./ui/sheet";
+import { SubmissionModal } from "./SubmissionModal";
+import "./Navigation.css";
 
 export const Navigation: React.FC = () => {
   const { user, logout } = useAuth();
-  const location = useLocation();
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
+  const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [submissionModalOpen, setSubmissionModalOpen] = useState(false);
+  const selectCountry = (code: string) => { setMenuOpen(false); navigate(`/country/${code}`); };
 
-  const isActive = (path: string) => location.pathname === path;
+  // Listen for state changes from /submit redirect
+  useEffect(() => {
+    const state = location.state as any;
+    if (state?.openSubmissionModal && user) {
+      setSubmissionModalOpen(true);
+      // Clear the state to prevent modal reopening on navigation
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location, user, navigate]);
 
   return (
-    <nav className="border-b bg-white">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between h-16">
-          <div className="flex items-center space-x-8">
-            <Link
-              to="/"
-              className="flex items-center space-x-2 hover:opacity-80 transition-opacity"
-            >
-              <BookOpen className="h-8 w-8" aria-hidden="true" />
-              <div className="flex flex-col items-start">
-                <span className="font-semibold">WikiSourceVerifier</span>
-                <span className="text-xs text-gray-500">
-                  Community Reference Platform
-                </span>
-              </div>
-            </Link>
-
-            <div className="hidden md:flex items-center space-x-1">
-              <Button
-                variant={isActive("/directory") ? "default" : "ghost"}
-                onClick={() => navigate("/directory")}
-                className="flex items-center space-x-2"
-              >
-                <Search className="h-4 w-4" aria-hidden="true" />
-                <span>Directory</span>
-              </Button>
-
-              {user && (
-                <>
-                  <Button
-                    variant={isActive("/submit") ? "default" : "ghost"}
-                    onClick={() => navigate("/submit")}
-                    className="flex items-center space-x-2"
-                  >
-                    <Upload className="h-4 w-4" aria-hidden="true" />
-                    <span>Submit</span>
-                  </Button>
-
-                  {(user.role === "admin" || user.role === "verifier") && (
-                    <Button
-                      variant={isActive("/admin") ? "default" : "ghost"}
-                      onClick={() => navigate("/admin")}
-                      className="flex items-center space-x-2"
-                    >
-                      <Shield className="h-4 w-4" aria-hidden="true" />
-                      <span>Admin</span>
-                    </Button>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Mobile Menu */}
-          <div className="md:hidden flex items-center space-x-4">
-            <Sheet open={open} onOpenChange={setOpen}>
-              <SheetTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-10 w-10"
-                  aria-label="Open menu"
-                >
-                  <Menu className="h-6 w-6" aria-hidden="true" />
-                </Button>
-              </SheetTrigger>
-
-              <SheetContent side="left" className="w-64">
-                <nav className="flex flex-col gap-4 mt-6">
-                  <Button
-                    variant={isActive("/directory") ? "default" : "ghost"}
-                    className="justify-start h-12"
-                    onClick={() => {
-                      navigate("/directory");
-                      setOpen(false);
-                    }}
-                  >
-                    <Search className="mr-2 h-5 w-5" aria-hidden="true" />
-                    Directory
-                  </Button>
-
-                  {user && (
-                    <>
-                      <Button
-                        variant={isActive("/submit") ? "default" : "ghost"}
-                        className="justify-start h-12"
-                        onClick={() => {
-                          navigate("/submit");
-                          setOpen(false);
-                        }}
-                      >
-                        <Upload className="mr-2 h-5 w-5" aria-hidden="true" />
-                        Submit
-                      </Button>
-
-                      {(user.role === "admin" || user.role === "verifier") && (
-                        <Button
-                          variant={isActive("/admin") ? "default" : "ghost"}
-                          className="justify-start h-12"
-                          onClick={() => {
-                            navigate("/admin");
-                            setOpen(false);
-                          }}
-                        >
-                          <Shield className="mr-2 h-5 w-5" aria-hidden="true" />
-                          Admin
-                        </Button>
-                      )}
-                    </>
-                  )}
-                </nav>
-              </SheetContent>
-            </Sheet>
-          </div>
-
-          <div className="flex items-center space-x-4">
-            {user ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    className="flex items-center space-x-2"
-                  >
-                    <User className="h-4 w-4" aria-hidden="true" />
-                    <span className="hidden sm:inline">{user.username}</span>
-                    <Badge variant="secondary" className="ml-2">
-                      {user.points}
-                    </Badge>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuLabel>
-                    <div className="flex flex-col space-y-1">
-                      <span>{user.username}</span>
-                      <span className="text-xs text-gray-500">
-                        {user.email}
-                      </span>
-                    </div>
-                  </DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => navigate("/profile")}>
-                    <User className="h-4 w-4 mr-2" aria-hidden="true" />
-                    Profile
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => navigate("/profile")}>
-                    <Award className="h-4 w-4 mr-2" aria-hidden="true" />
-                    Badges ({user.badges.length})
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={logout}>
-                    <LogOut className="h-4 w-4 mr-2" aria-hidden="true" />
-                    Logout
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : (
-              <Button
-                onClick={() => navigate("/auth")}
-                className="flex items-center space-x-2"
-              >
-                <LogIn className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden sm:inline">Login</span>
-              </Button>
-            )}
-          </div>
+    <header className="app-nav">
+      <div className="app-nav-inner">
+        <Link to="/" className="app-nav-brand" aria-label="SourceWiki home">
+          <span className="app-nav-mark"><BookOpen size={18} /></span>
+          <span><strong>SourceWiki</strong><small>Verified sources for Wikipedia</small></span>
+        </Link>
+        <nav className="app-nav-links" aria-label="Main navigation">
+          <a href="/#features">Features</a><a href="/#about">About Us</a><a href="/#contributors">Contributors</a>
+        </nav>
+        <div className="app-nav-actions">
+          <Link to="/directory" className="app-nav-directory">Directory</Link>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><button className="app-nav-countries"><Globe2 size={14} /> All Countries <ChevronDown size={13} /></button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="app-nav-country-menu">{COUNTRIES.map((country) => <DropdownMenuItem key={country.code} onClick={() => selectCountry(country.code)}><span className="app-nav-country-code">{country.code}</span>{country.name}</DropdownMenuItem>)}</DropdownMenuContent>
+          </DropdownMenu>
+          <span className="app-nav-theme"><ThemeToggle /></span>
+          {user ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><button className="app-nav-login">My Account <ChevronDown size={12} /></button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => navigate("/profile")}>My Profile</DropdownMenuItem>
+                {user.role === 'contributor' && <DropdownMenuItem onClick={() => setSubmissionModalOpen(true)}>Submit a source</DropdownMenuItem>}
+                {(user.role === "admin" || user.role === "verifier") && <DropdownMenuItem onClick={() => navigate("/admin")}>Verification dashboard</DropdownMenuItem>}
+                <DropdownMenuItem onClick={logout}>Log out</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : <button className="app-nav-login" onClick={() => navigate("/auth?mode=login")}>Login</button>}
+          {user && <button className="app-nav-logout" onClick={logout}>Log out</button>}
         </div>
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+          <SheetTrigger asChild><button className="app-nav-menu-toggle" aria-label="Open navigation menu"><Menu size={20} /></button></SheetTrigger>
+          <SheetContent side="right" className="app-nav-drawer">
+            <SheetHeader><SheetTitle>SourceWiki</SheetTitle></SheetHeader>
+            <nav aria-label="Mobile navigation" className="app-nav-mobile-links">
+              <Link to="/directory" onClick={() => setMenuOpen(false)}>Directory</Link>
+              <a href="/#features" onClick={() => setMenuOpen(false)}>Features</a>
+              <a href="/#about" onClick={() => setMenuOpen(false)}>About Us</a>
+              <a href="/#contributors" onClick={() => setMenuOpen(false)}>Contributors</a>
+              <details className="app-nav-mobile-countries"><summary>All Countries <ChevronDown size={14} /></summary><div>{COUNTRIES.map((country) => <button key={country.code} onClick={() => selectCountry(country.code)}><span>{country.code}</span>{country.name}</button>)}</div></details>
+              <button onClick={() => { setMenuOpen(false); navigate(user ? "/profile" : "/auth?mode=login"); }}>{user ? "My Profile" : "Login"}</button>
+              {user && user.role === 'contributor' && <button onClick={() => { setMenuOpen(false); setSubmissionModalOpen(true); }}>Submit a source</button>}
+              {user && (user.role === "admin" || user.role === "verifier") && <button onClick={() => { setMenuOpen(false); navigate("/admin"); }}>Verification dashboard</button>}
+              {user && <button onClick={() => { setMenuOpen(false); logout(); }}>Log out</button>}
+              <div className="app-nav-mobile-theme"><span>Appearance</span><ThemeToggle /></div>
+            </nav>
+          </SheetContent>
+        </Sheet>
       </div>
-    </nav>
+
+      {/* Submission Modal */}
+      {user && <SubmissionModal open={submissionModalOpen} onOpenChange={setSubmissionModalOpen} />}
+    </header>
   );
 };

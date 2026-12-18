@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { useAuth } from '../lib/auth-context';
 import { COUNTRIES } from '../lib/mock-data';
+import { FlagIcon } from '../components/FlagIcon';
 import { toast } from 'sonner';
-import { Loader2 } from 'lucide-react';
+import { ArrowRight, BookOpen, Globe2, Loader2 } from 'lucide-react';
+import './AuthPage.css';
 
 const WIKIMEDIA_ERRORS: Record<string, string> = {
   access_denied: 'You cancelled the Wikimedia login.',
@@ -20,11 +21,39 @@ const WIKIMEDIA_ERRORS: Record<string, string> = {
   server_error: 'Something went wrong on our side. Please try again.',
 };
 
+/**
+ * Determine where to redirect a user after login based on their role and referrer.
+ * 
+ * Priority:
+ * 1. Redirect URL from query params (if user was sent to login from another page)
+ * 2. /admin for verifiers and admins
+ * 3. / (home) for contributors
+ */
+const getRedirectPath = (role: string, redirectParam: string | null): string => {
+  // If there's a redirect param, use that (user came from a protected page)
+  if (redirectParam && redirectParam !== '/auth') {
+    return redirectParam;
+  }
+
+  // Verifiers and admins go to admin dashboard
+  if (role === 'verifier' || role === 'admin') {
+    return '/admin';
+  }
+
+  // Contributors go to home
+  return '/';
+};
+
 export const AuthPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, loading: authLoading, login, register, updateUser, loginWithWikimedia } = useAuth();
   const [loading, setLoading] = useState(false);
+  const [mode, setMode] = useState<'login' | 'register'>(() => searchParams.get('mode') === 'login' ? 'login' : 'register');
+  const requestedMode = searchParams.get('mode');
+  
+  // Redirect parameter (where the user should go after login)
+  const redirectParam = searchParams.get('redirect');
 
   // What the backend tells us after the Wikimedia round trip (?wikimedia=success or error)
   const wikimediaStatus = searchParams.get('wikimedia');
@@ -43,6 +72,12 @@ export const AuthPage: React.FC = () => {
   const [registerEmail, setRegisterEmail] = useState('');
   const [registerPassword, setRegisterPassword] = useState('');
   const [registerCountry, setRegisterCountry] = useState('');
+
+  useEffect(() => {
+    if (requestedMode === 'login' || requestedMode === 'register') {
+      setMode(requestedMode);
+    }
+  }, [requestedMode]);
 
   // Wikimedia login failed: show the reason, then clean the URL
   useEffect(() => {
@@ -63,18 +98,20 @@ export const AuthPage: React.FC = () => {
 
     if (user.country) {
       toast.success('Logged in with Wikimedia');
-      navigate('/', { replace: true });
+      const redirectPath = getRedirectPath(user.role, redirectParam);
+      navigate(redirectPath, { replace: true });
     }
-  }, [wikimediaStatus, authLoading, user, navigate, setSearchParams]);
+  }, [wikimediaStatus, authLoading, user, redirectParam, navigate, setSearchParams]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
 
     try {
-      const success = await login(loginUsername, loginPassword);
-      if (success) {
-        navigate('/');
+      const { success, user: loggedInUser } = await login(loginUsername, loginPassword);
+      if (success && loggedInUser) {
+        const redirectPath = getRedirectPath(loggedInUser.role, redirectParam);
+        navigate(redirectPath);
       }
     } catch (error) {
       // Error already handled in auth context
@@ -94,9 +131,12 @@ export const AuthPage: React.FC = () => {
     setLoading(true);
 
     try {
-      const success = await register(registerUsername, registerEmail, registerPassword, registerCountry);
-      if (success) {
-        navigate('/');
+      const { success, user: registeredUser } = await register(registerUsername, registerEmail, registerPassword, registerCountry);
+      if (success && registeredUser) {
+        // New registrations are contributors by default, so redirect to home
+        // But still respect the redirect param if present
+        const redirectPath = getRedirectPath(registeredUser.role, redirectParam);
+        navigate(redirectPath);
       }
     } catch (error) {
       // Error already handled in auth context
@@ -125,21 +165,21 @@ export const AuthPage: React.FC = () => {
   // Returning from Wikimedia: still loading the user
   if (wikimediaStatus === 'success' && authLoading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4 py-12">
-        <div className="flex items-center gap-2 text-gray-600">
+      <main className="auth-page auth-loading">
+        <div className="flex items-center gap-2 text-muted-foreground">
           <Loader2 className="h-5 w-5 animate-spin" />
           Finishing your Wikimedia login...
         </div>
-      </div>
+      </main>
     );
   }
 
   // First Wikimedia login: pick a country before entering the app
   if (wikimediaStatus === 'success' && user && !user.country) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md">
-          <Card>
+      <main className="auth-page">
+        <div className="auth-onboarding-wrap">
+          <Card className="auth-onboarding-card">
             <CardHeader>
               <CardTitle>One more step</CardTitle>
               <CardDescription>
@@ -157,7 +197,10 @@ export const AuthPage: React.FC = () => {
                     <SelectContent>
                       {COUNTRIES.map((country) => (
                         <SelectItem key={country.code} value={country.code}>
-                          {country.flag} {country.name}
+                          <div className="flex items-center gap-2">
+                            <FlagIcon countryCode={country.code} countryName={country.name} size="sm" />
+                            <span>{country.name}</span>
+                          </div>
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -178,185 +221,49 @@ export const AuthPage: React.FC = () => {
             </CardContent>
           </Card>
         </div>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <h1 className="mb-2">Welcome to WikiSourceVerifier</h1>
-          <p className="text-gray-600">Sign in or create an account to get started</p>
-        </div>
+    <main className="auth-page">
+      <section className="auth-card" aria-labelledby="auth-title">
+        <div className="auth-brand-mark"><BookOpen size={21} /></div>
+        <h1 id="auth-title">{mode === 'register' ? 'Create Account' : 'Welcome Back'}</h1>
+        <p className="auth-intro">{mode === 'register' ? 'Join the Wikipedia source verification community' : 'Sign in to continue to SourceWiki'}</p>
+        <button type="button" className="auth-wikimedia" onClick={loginWithWikimedia} disabled={loading}><Globe2 size={15} /> Continue with Wikimedia</button>
+        <p className="auth-wikimedia-note">Use your Wikipedia / Wikimedia account. No new password needed.</p>
+        <div className="auth-divider"><span>or use a SourceWiki account</span></div>
 
-        <Tabs defaultValue="login" className="w-full">
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="login">Login</TabsTrigger>
-            <TabsTrigger value="register">Register</TabsTrigger>
-          </TabsList>
+        {mode === 'register' ? (
+          <form onSubmit={handleRegister} className="auth-form">
+            <div className="auth-field"><Label htmlFor="register-username">Username</Label><Input className="auth-input" id="register-username" type="text" placeholder="Choose a username" value={registerUsername} onChange={(e) => setRegisterUsername(e.target.value)} required /></div>
+            <div className="auth-field"><Label htmlFor="register-email">Email</Label><Input className="auth-input" id="register-email" type="email" placeholder="your.email@example.com" value={registerEmail} onChange={(e) => setRegisterEmail(e.target.value)} required /></div>
+            <div className="auth-field"><Label htmlFor="register-country">Country</Label><Select value={registerCountry} onValueChange={setRegisterCountry}><SelectTrigger id="register-country" className="auth-input auth-select-trigger"><SelectValue placeholder="Select your country" /></SelectTrigger><SelectContent>{COUNTRIES.map((country) => <SelectItem key={country.code} value={country.code}><div className="flex items-center gap-2"><FlagIcon countryCode={country.code} countryName={country.name} size="sm" /><span>{country.name}</span></div></SelectItem>)}</SelectContent></Select></div>
+            <div className="auth-field"><Label htmlFor="register-password">Password</Label><Input className="auth-input" id="register-password" type="password" placeholder="Create a password" value={registerPassword} onChange={(e) => setRegisterPassword(e.target.value)} required /></div>
+            <p className="auth-agreement">By registering, you agree to help maintain Wikipedia's source quality standards.</p>
+            <Button type="submit" className="auth-primary" disabled={loading}>{loading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Creating account...</> : <>Create Account <ArrowRight size={15} /></>}</Button>
+          </form>
+        ) : (
+          <form onSubmit={handleLogin} className="auth-form">
+            <div className="auth-field"><Label htmlFor="login-username">Username</Label><Input className="auth-input" id="login-username" type="text" placeholder="Your username" value={loginUsername} onChange={(e) => setLoginUsername(e.target.value)} required /></div>
+            <div className="auth-field"><Label htmlFor="login-password">Password</Label><Input className="auth-input" id="login-password" type="password" placeholder="Your password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} required /></div>
+            <p className="auth-demo"><strong>Demo accounts:</strong> WikiEditor2024, SourceVerifier, AdminUser</p>
+            <Button type="submit" className="auth-primary" disabled={loading}>{loading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Logging in...</> : <>Login <ArrowRight size={15} /></>}</Button>
+          </form>
+        )}
 
-          <TabsContent value="login">
-            <Card>
-              <CardHeader>
-                <CardTitle>Login</CardTitle>
-                <CardDescription>
-                  Enter your credentials to access your account
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={handleLogin} className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="login-username">Username</Label>
-                    <Input
-                      id="login-username"
-                      type="text"
-                      placeholder="Your username"
-                      value={loginUsername}
-                      onChange={(e) => setLoginUsername(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="login-password">Password</Label>
-                    <Input
-                      id="login-password"
-                      type="password"
-                      placeholder="Your password"
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div className="bg-blue-50 p-4 rounded-md">
-                    <p className="text-sm text-blue-800">
-                      <strong>Demo accounts:</strong>
-                      <br />• WikiEditor2024 (Contributor)
-                      <br />• SourceVerifier (Verifier)
-                      <br />• AdminUser (Admin)
-                    </p>
-                  </div>
-
-                  <Button type="submit" className="w-full" disabled={loading}>
-                    {loading ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Logging in...
-                      </>
-                    ) : (
-                      'Login'
-                    )}
-                  </Button>
-                </form>
-
-                <div className="relative my-6">
-                  <div className="absolute inset-0 flex items-center">
-                    <span className="w-full border-t" />
-                  </div>
-                  <div className="relative flex justify-center text-xs uppercase">
-                    <span className="bg-white px-2 text-gray-500">Or</span>
-                  </div>
-                </div>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full"
-                  onClick={loginWithWikimedia}
-                  disabled={loading}
-                >
-                  Log in with Wikimedia
-                </Button>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          <TabsContent value="register">
-            <Card>
-              <CardHeader>
-                <CardTitle>Create Account</CardTitle>
-                <CardDescription>
-                  Join the Wikipedia source verification community
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={handleRegister} className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="register-username">Username</Label>
-                    <Input
-                      id="register-username"
-                      type="text"
-                      placeholder="Choose a username"
-                      value={registerUsername}
-                      onChange={(e) => setRegisterUsername(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="register-email">Email</Label>
-                    <Input
-                      id="register-email"
-                      type="email"
-                      placeholder="your.email@example.com"
-                      value={registerEmail}
-                      onChange={(e) => setRegisterEmail(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="register-country">Country</Label>
-                    <Select value={registerCountry} onValueChange={setRegisterCountry}>
-                      <SelectTrigger id="register-country">
-                        <SelectValue placeholder="Select your country" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {COUNTRIES.map((country) => (
-                          <SelectItem key={country.code} value={country.code}>
-                            {country.flag} {country.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="register-password">Password</Label>
-                    <Input
-                      id="register-password"
-                      type="password"
-                      placeholder="Create a password"
-                      value={registerPassword}
-                      onChange={(e) => setRegisterPassword(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div className="bg-amber-50 p-4 rounded-md">
-                    <p className="text-sm text-amber-800">
-                      By registering, you agree to help maintain Wikipedia's source quality standards.
-                    </p>
-                  </div>
-
-                  <Button type="submit" className="w-full" disabled={loading}>
-                    {loading ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Creating account...
-                      </>
-                    ) : (
-                      'Create Account'
-                    )}
-                  </Button>
-                </form>
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
-      </div>
-    </div>
+        <p className="auth-switch-copy">{mode === 'register' ? 'Already have an account?' : 'New to SourceWiki?'}<button type="button" onClick={() => {
+          const nextMode = mode === 'register' ? 'login' : 'register';
+          setMode(nextMode);
+          setSearchParams((current) => {
+            const next = new URLSearchParams(current);
+            next.set('mode', nextMode);
+            return next;
+          }, { replace: true });
+        }}>{mode === 'register' ? 'Login' : 'Create an account'}</button></p>
+      </section>
+    </main>
   );
+
 };

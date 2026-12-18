@@ -11,7 +11,8 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
 import { Badge } from './ui/badge';
-import { COUNTRIES, getCountryName, getCountryFlag } from '../lib/mock-data';
+import { FlagIcon } from './FlagIcon';
+import { COUNTRIES, getCountryName } from '../lib/mock-data';
 
 export const CountryNavigation: React.FC = () => {
   const navigate = useNavigate();
@@ -27,13 +28,13 @@ export const CountryNavigation: React.FC = () => {
   };
 
   return (
-    <div className="bg-gray-50 border-b border-gray-200">
+    <div className="bg-muted/50 border-b">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-12">
           {/* African Countries - Primary Focus */}
           <div className="flex items-center space-x-1">
-            <Globe className="h-4 w-4 text-gray-600 mr-2" aria-hidden="true" />
-            <span className="text-sm font-medium text-gray-700 mr-3">African Countries:</span>
+            <Globe className="h-4 w-4 text-muted-foreground mr-2" aria-hidden="true" />
+            <span className="text-sm font-medium mr-3">African Countries:</span>
             <div className="hidden lg:flex items-center space-x-1 overflow-x-auto">
               {africanCountries.map((country) => (
                 <Button
@@ -41,11 +42,11 @@ export const CountryNavigation: React.FC = () => {
                   variant="ghost"
                   size="sm"
                   onClick={() => handleCountrySelect(country.code)}
-                  className={`flex items-center space-x-1 px-2 py-1 text-xs whitespace-nowrap hover:bg-blue-100 transition-colors ${
-                    selectedCountry === country.code ? 'bg-blue-100 text-blue-800' : ''
+                  className={`flex items-center space-x-1 rounded-full bg-slate-700 px-2 py-1 text-xs text-white whitespace-nowrap hover:bg-slate-600 transition-colors ${
+                    selectedCountry === country.code ? 'ring-2 ring-blue-400' : ''
                   }`}
                 >
-                  <span aria-hidden="true">{country.flag}</span>
+                  <FlagIcon countryCode={country.code} countryName={country.name} size="sm" />
                   <span>{country.name}</span>
                 </Button>
               ))}
@@ -70,10 +71,10 @@ export const CountryNavigation: React.FC = () => {
                   onClick={() => handleCountrySelect(country.code)}
                   className="flex items-center space-x-3 cursor-pointer"
                 >
-                  <span className="text-lg">{country.flag}</span>
+                  <FlagIcon countryCode={country.code} countryName={country.name} size="md" />
                   <div className="flex-1">
                     <div className="font-medium">{country.name}</div>
-                    <div className="text-xs text-gray-500">{country.code}</div>
+                    <div className="text-xs text-muted-foreground">{country.code}</div>
                   </div>
                   <Badge variant="secondary" className="text-xs">
                     12 sources
@@ -90,10 +91,10 @@ export const CountryNavigation: React.FC = () => {
                   onClick={() => handleCountrySelect(country.code)}
                   className="flex items-center space-x-3 cursor-pointer"
                 >
-                  <span className="text-lg">{country.flag}</span>
+                  <FlagIcon countryCode={country.code} countryName={country.name} size="md" />
                   <div className="flex-1">
                     <div className="font-medium">{country.name}</div>
-                    <div className="text-xs text-gray-500">{country.code}</div>
+                    <div className="text-xs text-muted-foreground">{country.code}</div>
                   </div>
                   <Badge variant="outline" className="text-xs">
                     5 sources
@@ -112,11 +113,11 @@ export const CountryNavigation: React.FC = () => {
               variant="ghost"
               size="sm"
               onClick={() => handleCountrySelect(country.code)}
-              className={`flex items-center space-x-1 px-3 py-1 text-xs whitespace-nowrap hover:bg-blue-100 transition-colors ${
-                selectedCountry === country.code ? 'bg-blue-100 text-blue-800' : ''
+              className={`flex items-center space-x-1 rounded-full bg-slate-700 px-3 py-1 text-xs text-white whitespace-nowrap hover:bg-slate-600 transition-colors ${
+                selectedCountry === country.code ? 'ring-2 ring-blue-400' : ''
               }`}
             >
-              <span aria-hidden="true">{country.flag}</span>
+              <FlagIcon countryCode={country.code} countryName={country.name} size="sm" />
               <span>{country.name}</span>
             </Button>
           ))}

@@ -29,59 +29,29 @@ import {
   Activity,
   Loader2,
   Globe,
+  Lock,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth-context';
-import { submissionApi } from '../lib/api';
+import { submissionApi, userApi } from '../lib/api';
 import { toast } from 'sonner';
-
-/* ------------------ BADGES ------------------ */
-
-const BADGE_RULES = [
-  {
-    id: 'first-submission',
-    name: 'First Steps',
-    icon: '🎯',
-    pointsRequired: 10,
-    description: 'Submitted your first reference',
-  },
-  {
-    id: 'verified-10',
-    name: 'Verified 10',
-    icon: '✅',
-    pointsRequired: 100,
-    description: '10 verified submissions',
-  },
-  {
-    id: 'credible-source',
-    name: 'Credible Source',
-    icon: '⭐',
-    pointsRequired: 200,
-    description: 'High credibility score',
-  },
-  {
-    id: 'power-user',
-    name: 'Power User',
-    icon: '⚡',
-    pointsRequired: 300,
-    description: '50+ submissions',
-  },
-  {
-    id: 'expert',
-    name: 'Expert',
-    icon: '🎓',
-    pointsRequired: 500,
-    description: 'Reach 500 points',
-  },
-  {
-    id: 'top-contributor',
-    name: 'Top Contributor',
-    icon: '🏆',
-    pointsRequired: 1000,
-    description: 'Elite contributor',
-  },
-];
+import { FlagIcon } from '../components/FlagIcon';
+import { getCountryName, getCountryCode } from '../lib/mock-data';
 
 /* ------------------ TYPES ------------------ */
+
+interface BadgeRule {
+  id: string;
+  name: string;
+  icon: string;
+  description: string;
+}
+
+interface EarnedBadge {
+  id?: string;
+  name: string;
+  icon: string;
+  earnedAt?: string;
+}
 
 interface Submission {
   id: string;
@@ -100,19 +70,6 @@ interface Submission {
   page?: number;
   pages?: number;
 }
-
-/* ------------------ HELPERS ------------------ */
-
-const getCountryFlag = (country?: string) => {
-  const flags: Record<string, string> = {
-    Botswana: '🇧🇼',
-    USA: '🇺🇸',
-    UK: '🇬🇧',
-    Kenya: '🇰🇪',
-    Nigeria: '🇳🇬',
-  };
-  return country ? flags[country] ?? '🌍' : '🌍';
-};
 
 /* ------------------ COMPONENT ------------------ */
 
@@ -133,8 +90,29 @@ export const UserProfile = () => {
 
   const [activeTab, setActiveTab] = useState('dashboard');
   const [submissions, setSubmissions] = useState<Submission>({id: '', count: 0, submissions: []});
+  const [badgeRules, setBadgeRules] = useState<BadgeRule[]>([]);
   const [loading, setLoading] = useState(true);
+  const [badgesLoading, setBadgesLoading] = useState(true);
   const points = 10;
+
+  /* ------------------ FETCH BADGE RULES ------------------ */
+
+  useEffect(() => {
+    const fetchBadgeRules = async () => {
+      try {
+        setBadgesLoading(true);
+        const response = await userApi.getBadgeRules();
+        setBadgeRules(response.badges || []);
+      } catch (error) {
+        console.error('Failed to load badge rules:', error);
+        toast.error('Failed to load badge information');
+      } finally {
+        setBadgesLoading(false);
+      }
+    };
+
+    fetchBadgeRules();
+  }, []);
 
   /* ------------------ FETCH SUBMISSIONS ------------------ */
 
@@ -179,11 +157,36 @@ useEffect(() => {
 
   /* ------------------ BADGE LOGIC ------------------ */
 
-  const earnedBadges = useMemo(() => {
-    return BADGE_RULES.filter(
-      badge => safeUser.points >= badge.pointsRequired
-    );
-  }, [safeUser.points]);
+  // Create a map of earned badges by ID and name for quick lookup
+  const earnedBadgeMap = useMemo(() => {
+    const map = new Map<string, EarnedBadge>();
+    safeUser.badges.forEach((badge: EarnedBadge) => {
+      if (badge.id) map.set(badge.id, badge);
+      map.set(badge.name, badge);
+    });
+    return map;
+  }, [safeUser.badges]);
+
+  // Combine badge rules with earned status
+  const badgesWithStatus = useMemo(() => {
+    return badgeRules.map(rule => {
+      const earned = earnedBadgeMap.get(rule.id) || earnedBadgeMap.get(rule.name);
+      return {
+        ...rule,
+        earned: !!earned,
+        earnedAt: earned?.earnedAt,
+      };
+    });
+  }, [badgeRules, earnedBadgeMap]);
+
+  const earnedBadgesCount = useMemo(() => {
+    return badgesWithStatus.filter(b => b.earned).length;
+  }, [badgesWithStatus]);
+
+  // Find the next badge to earn
+  const nextBadge = useMemo(() => {
+    return badgesWithStatus.find(b => !b.earned);
+  }, [badgesWithStatus]);
 
   /* ------------------ LOADING ------------------ */
 
@@ -203,7 +206,7 @@ useEffect(() => {
 
         {/* HEADER */}
         <h1 className="text-4xl font-bold mb-2">User Dashboard</h1>
-        <p className="text-gray-600 mb-8">
+        <p className="text-muted-foreground mb-8">
           Track your submissions, points, and achievements
         </p>
 
@@ -227,7 +230,14 @@ useEffect(() => {
                 )}
                 <span className="flex items-center gap-1">
                   <MapPin className="h-4 w-4" />
-                  {getCountryFlag(safeUser.country)}{' '}
+                  {safeUser.country && (
+                    <FlagIcon 
+                      countryCode={getCountryCode(safeUser.country)} 
+                      countryName={getCountryName(safeUser.country)} 
+                      size="sm" 
+                    />
+                  )}
+                  {' '}
                   {safeUser.country || 'Unknown'}
                 </span>
                 <span className="flex items-center gap-1">
@@ -279,7 +289,7 @@ useEffect(() => {
           <Card className="bg-gradient-to-br from-purple-50 to-purple-100">
             <CardContent className="pt-6 text-center">
               <Star className="h-8 w-8 mx-auto mb-2 text-purple-600" />
-              <div className="text-3xl font-bold text-purple-700">{earnedBadges.length}</div>
+              <div className="text-3xl font-bold text-purple-700">{earnedBadgesCount}</div>
               <p className="text-sm text-purple-600">Badges Earned</p>
             </CardContent>
           </Card>
@@ -291,7 +301,7 @@ useEffect(() => {
             <CardContent className="pt-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-gray-500">Total Submissions</p>
+                  <p className="text-sm text-muted-foreground">Total Submissions</p>
                   <p className="text-2xl font-bold">{stats.total}</p>
                 </div>
                 <Activity className="h-8 w-8 text-blue-600" />
@@ -355,7 +365,7 @@ useEffect(() => {
                       <span className="text-sm font-bold text-blue-600">{safeUser.points} pts</span>
                     </div>
                     <Progress value={(safeUser.points / 1000) * 100} className="h-3" />
-                    <p className="text-xs text-gray-500 mt-1">
+                    <p className="text-xs text-muted-foreground mt-1">
                       {1000 - safeUser.points} points until Top Contributor
                     </p>
                   </div>
@@ -367,7 +377,7 @@ useEffect(() => {
                     </div>
                     <div className="bg-gradient-to-br from-purple-50 to-purple-100 p-4 rounded-lg">
                       <p className="text-sm text-purple-600 font-medium">Badges Unlocked</p>
-                      <p className="text-2xl font-bold text-purple-700">{earnedBadges.length}/{BADGE_RULES.length}</p>
+                      <p className="text-2xl font-bold text-purple-700">{earnedBadgesCount}/{badgeRules.length}</p>
                     </div>
                   </div>
                 </CardContent>
@@ -385,38 +395,36 @@ useEffect(() => {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  {earnedBadges.length < BADGE_RULES.length ? (
+                  {badgesLoading ? (
+                    <div className="flex justify-center py-6">
+                      <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+                    </div>
+                  ) : nextBadge ? (
                     <div>
                       <div className="flex items-center gap-4 mb-4">
                         <div className="text-5xl">
-                          {BADGE_RULES[earnedBadges.length].icon}
+                          {nextBadge.icon}
                         </div>
                         <div className="flex-1">
                           <p className="font-bold text-lg">
-                            {BADGE_RULES[earnedBadges.length].name}
+                            {nextBadge.name}
                           </p>
-                          <p className="text-sm text-gray-600">
-                            {BADGE_RULES[earnedBadges.length].description}
+                          <p className="text-sm text-muted-foreground">
+                            {nextBadge.description}
                           </p>
                         </div>
                       </div>
-                      <Progress
-                        value={
-                          (safeUser.points /
-                            BADGE_RULES[earnedBadges.length].pointsRequired) *
-                          100
-                        }
-                        className="h-3"
-                      />
-                      <p className="text-sm text-gray-500 mt-2">
-                        {BADGE_RULES[earnedBadges.length].pointsRequired - safeUser.points} points to go
-                      </p>
+                      <div className="bg-muted p-3 rounded-lg">
+                        <p className="text-sm text-muted-foreground">
+                          Complete the requirements to unlock this badge
+                        </p>
+                      </div>
                     </div>
                   ) : (
                     <div className="text-center py-6">
                       <Trophy className="h-16 w-16 mx-auto mb-4 text-yellow-600" />
                       <p className="font-bold text-lg mb-2">All Badges Earned! 🎉</p>
-                      <p className="text-gray-600">You've unlocked every achievement. Amazing work!</p>
+                      <p className="text-muted-foreground">You've unlocked every achievement. Amazing work!</p>
                     </div>
                   )}
                 </CardContent>
@@ -434,7 +442,7 @@ useEffect(() => {
                   {submissions.submissions.length > 0 ? (
                     <div className="space-y-3">
                       {submissions.submissions.slice(0, 3).map(sub => (
-                        <div key={sub.id} className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
+                        <div key={sub.id} className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
                           {sub.status === 'verified' && <CheckCircle className="h-5 w-5 text-green-600" />}
                           {sub.status === 'pending' && <Clock className="h-5 w-5 text-yellow-600" />}
                           {sub.status === 'rejected' && <XCircle className="h-5 w-5 text-red-600" />}
@@ -449,7 +457,7 @@ useEffect(() => {
                       ))}
                     </div>
                   ) : (
-                    <p className="text-gray-500 text-center py-4">No activity yet</p>
+                    <p className="text-muted-foreground text-center py-4">No activity yet</p>
                   )}
                 </CardContent>
               </Card>
@@ -464,63 +472,90 @@ useEffect(() => {
                   <div>
                     <p className="text-sm text-gray-500">Badge Progress</p>
                     <p className="text-2xl font-bold">
-                      {earnedBadges.length} / {BADGE_RULES.length}
+                      {earnedBadgesCount} / {badgeRules.length}
                     </p>
                   </div>
                   <Award className="h-12 w-12 text-yellow-600" />
                 </div>
                 <Progress 
-                  value={(earnedBadges.length / BADGE_RULES.length) * 100} 
+                  value={badgeRules.length > 0 ? (earnedBadgesCount / badgeRules.length) * 100 : 0} 
                   className="mt-4 h-3"
                 />
               </CardContent>
             </Card>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {BADGE_RULES.map(badge => {
-                const earned = safeUser.points >= badge.pointsRequired;
-                return (
-                  <Card
-                    key={badge.id}
-                    className={`transition-all ${
-                      earned 
-                        ? 'bg-gradient-to-br from-yellow-50 to-orange-50 border-yellow-300 shadow-md' 
-                        : 'opacity-50 grayscale'
-                    }`}
-                  >
-                    <CardContent className="text-center pt-6">
-                      <div className="text-6xl mb-3">
-                        {badge.icon}
-                      </div>
-                      <p className="font-bold text-lg mb-1">{badge.name}</p>
-                      <p className="text-sm text-gray-600 mb-3">
-                        {badge.description}
-                      </p>
-                      <div className="flex items-center justify-center gap-2 mb-2">
-                        <Star className="h-4 w-4 text-yellow-600" />
-                        <span className="text-sm font-semibold text-gray-700">
-                          {badge.pointsRequired} points
-                        </span>
-                      </div>
-                      {earned ? (
-                        <Badge className="bg-green-600 hover:bg-green-700">
-                          ✓ Earned
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="border-gray-400">
-                          Locked
-                        </Badge>
-                      )}
-                      {!earned && (
-                        <p className="text-xs text-gray-500 mt-2">
-                          {badge.pointsRequired - safeUser.points} more points needed
+            {badgesLoading ? (
+              <div className="flex justify-center py-12">
+                <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+              </div>
+            ) : badgeRules.length === 0 ? (
+              <Card>
+                <CardContent className="py-12 text-center">
+                  <Award className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+                  <p className="text-muted-foreground text-lg">No badges available</p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {badgesWithStatus.map(badge => {
+                  return (
+                    <Card
+                      key={badge.id}
+                      className={`transition-all ${
+                        badge.earned 
+                          ? 'bg-gradient-to-br from-yellow-50 to-orange-50 border-yellow-300 shadow-md' 
+                          : 'opacity-60 hover:opacity-80'
+                      }`}
+                    >
+                      <CardContent className="text-center pt-6">
+                        <div className="relative">
+                          <div className={`text-6xl mb-3 ${!badge.earned ? 'grayscale' : ''}`}>
+                            {badge.icon}
+                          </div>
+                          {!badge.earned && (
+                            <div className="absolute top-0 right-0 bg-gray-200 rounded-full p-2">
+                              <Lock className="h-4 w-4 text-gray-600" />
+                            </div>
+                          )}
+                        </div>
+                        <p className="font-bold text-lg mb-1">{badge.name}</p>
+                        <p className="text-sm text-muted-foreground mb-3">
+                          {badge.description}
                         </p>
-                      )}
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </div>
+                        
+                        {badge.earned ? (
+                          <div>
+                            <Badge className="bg-green-600 hover:bg-green-700 mb-2">
+                              ✓ Earned
+                            </Badge>
+                            {badge.earnedAt && (
+                              <p className="text-xs text-muted-foreground flex items-center justify-center gap-1">
+                                <Calendar className="h-3 w-3" />
+                                {new Date(badge.earnedAt).toLocaleDateString('en-US', {
+                                  year: 'numeric',
+                                  month: 'short',
+                                  day: 'numeric',
+                                })}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <div>
+                            <Badge variant="outline" className="border-gray-400">
+                              <Lock className="h-3 w-3 mr-1" />
+                              Locked
+                            </Badge>
+                            <p className="text-xs text-muted-foreground mt-2">
+                              Complete the requirements to unlock
+                            </p>
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
           </TabsContent>
 
           {/* SUBMISSIONS */}
@@ -532,9 +567,9 @@ useEffect(() => {
             ) : submissions.submissions.length === 0 ? (
               <Card>
                 <CardContent className="py-12 text-center">
-                  <Activity className="h-12 w-12 mx-auto mb-4 text-gray-400" />
-                  <p className="text-gray-500 text-lg">No submissions yet</p>
-                  <p className="text-gray-400 text-sm mt-2">Start contributing to earn points and badges!</p>
+                  <Activity className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+                  <p className="text-muted-foreground text-lg">No submissions yet</p>
+                  <p className="text-muted-foreground/70 text-sm mt-2">Start contributing to earn points and badges!</p>
                 </CardContent>
               </Card>
             ) : (
@@ -555,8 +590,8 @@ useEffect(() => {
                               <XCircle className="h-5 w-5 text-red-600 mt-0.5 flex-shrink-0" />
                             )}
                             <div>
-                              <p className="font-semibold text-gray-900">{sub.title}</p>
-                              <p className="text-sm text-gray-500 mt-1">
+                              <p className="font-semibold">{sub.title}</p>
+                              <p className="text-sm text-muted-foreground mt-1">
                                 <Calendar className="h-3 w-3 inline mr-1" />
                                 {new Date(sub.submittedDate).toLocaleDateString('en-US', {
                                   year: 'numeric',
@@ -612,7 +647,7 @@ const Stat = ({ title, value }: { title: string; value: number }) => (
   <Card>
     <CardContent className="pt-6 text-center">
       <div className="text-2xl font-bold">{value}</div>
-      <p className="text-sm text-gray-500">{title}</p>
+      <p className="text-sm text-muted-foreground">{title}</p>
     </CardContent>
   </Card>
 );
