@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
@@ -20,6 +20,29 @@ const WIKIMEDIA_ERRORS: Record<string, string> = {
   server_error: 'Something went wrong on our side. Please try again.',
 };
 
+/**
+ * Determine where to redirect a user after login based on their role and referrer.
+ * 
+ * Priority:
+ * 1. Redirect URL from query params (if user was sent to login from another page)
+ * 2. /admin for verifiers and admins
+ * 3. / (home) for contributors
+ */
+const getRedirectPath = (role: string, redirectParam: string | null): string => {
+  // If there's a redirect param, use that (user came from a protected page)
+  if (redirectParam && redirectParam !== '/auth') {
+    return redirectParam;
+  }
+
+  // Verifiers and admins go to admin dashboard
+  if (role === 'verifier' || role === 'admin') {
+    return '/admin';
+  }
+
+  // Contributors go to home
+  return '/';
+};
+
 export const AuthPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -27,6 +50,9 @@ export const AuthPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<'login' | 'register'>(() => searchParams.get('mode') === 'login' ? 'login' : 'register');
   const requestedMode = searchParams.get('mode');
+  
+  // Redirect parameter (where the user should go after login)
+  const redirectParam = searchParams.get('redirect');
 
   // What the backend tells us after the Wikimedia round trip (?wikimedia=success or error)
   const wikimediaStatus = searchParams.get('wikimedia');
@@ -71,18 +97,20 @@ export const AuthPage: React.FC = () => {
 
     if (user.country) {
       toast.success('Logged in with Wikimedia');
-      navigate('/', { replace: true });
+      const redirectPath = getRedirectPath(user.role, redirectParam);
+      navigate(redirectPath, { replace: true });
     }
-  }, [wikimediaStatus, authLoading, user, navigate, setSearchParams]);
+  }, [wikimediaStatus, authLoading, user, redirectParam, navigate, setSearchParams]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
 
     try {
-      const success = await login(loginUsername, loginPassword);
-      if (success) {
-        navigate('/');
+      const { success, user: loggedInUser } = await login(loginUsername, loginPassword);
+      if (success && loggedInUser) {
+        const redirectPath = getRedirectPath(loggedInUser.role, redirectParam);
+        navigate(redirectPath);
       }
     } catch (error) {
       // Error already handled in auth context
@@ -102,9 +130,12 @@ export const AuthPage: React.FC = () => {
     setLoading(true);
 
     try {
-      const success = await register(registerUsername, registerEmail, registerPassword, registerCountry);
-      if (success) {
-        navigate('/');
+      const { success, user: registeredUser } = await register(registerUsername, registerEmail, registerPassword, registerCountry);
+      if (success && registeredUser) {
+        // New registrations are contributors by default, so redirect to home
+        // But still respect the redirect param if present
+        const redirectPath = getRedirectPath(registeredUser.role, redirectParam);
+        navigate(redirectPath);
       }
     } catch (error) {
       // Error already handled in auth context
