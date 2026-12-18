@@ -32,8 +32,11 @@ export default defineConfig({
 Replaced the entire frozen `frontend/src/index.css` (3000+ lines) with:
 ```css
 @import "tailwindcss";
+@plugin "tailwindcss-animate";
 @import "./styles/globals.css";
 ```
+
+**Important:** The `@plugin` directive is required for Tailwind v4 to load the tailwindcss-animate plugin. Without it, animation utilities (animate-in, animate-out, fade-in, zoom-in-95, slide-in-from-*) are dropped, breaking shadcn component animations.
 
 ### 4. Added Missing Theme Variables
 Added `--text-4xl` variable to `frontend/src/styles/globals.css`:
@@ -52,8 +55,9 @@ Updated `tailwind.config.js` for v4 compatibility (removed empty `theme.extend`)
 
 ### Build Output
 - Build succeeds without errors
-- CSS bundle size: ~156KB (similar to before)
+- CSS bundle size: **~163KB** (increased from frozen 156KB due to animation utilities)
 - All Tailwind utility classes are now dynamically generated
+- Animation utilities from tailwindcss-animate plugin properly included
 
 ### Verified Fixes
 1. **text-4xl**: Now generates `font-size: 2.25rem` (36px) instead of default 16px
@@ -63,6 +67,10 @@ Updated `tailwind.config.js` for v4 compatibility (removed empty `theme.extend`)
    - Cards on profile page now show correct gradient backgrounds
 3. **Layout utilities**: All missing flex, grid, spacing, and responsive classes now work
 4. **Tab visibility**: Country page tabs now render correctly with proper z-index and spacing
+5. **Animation utilities**: tailwindcss-animate plugin loads correctly via `@plugin` directive
+   - `animate-in`, `animate-out`, `fade-in`, `zoom-in-95`, `slide-in-from-*` all present
+   - `@keyframes enter` and `@keyframes exit` included
+   - Shadcn component animations (dialog, sheet, drawer, context-menu) work correctly
 
 ## Testing Commands
 

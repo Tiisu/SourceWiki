@@ -20,9 +20,12 @@ The frontend was using a 3000+ line frozen copy of Tailwind's output (`frontend/
 - ✅ Installed `@tailwindcss/vite` plugin for Tailwind v4 integration
 - ✅ Installed `tailwindcss-animate` plugin (was missing despite being configured)
 - ✅ Configured Vite to process Tailwind CSS during build
-- ✅ Replaced frozen CSS (3012 lines) with 2 import statements
+- ✅ Replaced frozen CSS (3012 lines) with 3 directive statements
+- ✅ Added `@plugin "tailwindcss-animate"` directive to load animation utilities
 - ✅ Added missing `--text-4xl` CSS variable to theme
-- ✅ Simplified `tailwind.config.js` for v4 compatibility
+- ✅ Simplified `tailwind.config.js` for v4
+
+**Critical:** The `@plugin` directive is required in Tailwind v4 to load plugins. Without it, tailwindcss-animate utilities (animate-in, animate-out, fade-in, zoom-in-95, slide-in-from-*) are dropped, breaking shadcn component animations in dialog, sheet, drawer, and context-menu components. compatibility
 
 ### Files Modified
 ```
@@ -58,6 +61,10 @@ node ../verify-tailwind-fix.js
 ✅ bg-gradient-to-br    - Gradient direction
 ✅ grid-cols-3          - Grid layout
 ✅ h-9                  - Fixed height
+✅ @keyframes enter     - Animation enter keyframe
+✅ @keyframes exit      - Animation exit keyframe
+✅ animate-in           - Animation utility (tailwindcss-animate)
+✅ fade-in              - Fade animation (tailwindcss-animate)
 ```
 
 ### Manual Testing Steps
@@ -87,12 +94,18 @@ node ../verify-tailwind-fix.js
    - Resize browser window
    - **After**: Grid layouts, flex utilities, and breakpoints all work correctly
 
+5. **Test Component Animations**
+   - Open submission modal, dialogs, or sheets
+   - **Before**: Animations broken or instant (animate utilities missing)
+   - **After**: Smooth fade-in/zoom-in animations on open, fade-out/zoom-out on close
+
 ### CI/CD Checks
 - ✅ Frontend build passes (`npm run build`)
 - ✅ No TypeScript errors
 - ✅ No breaking changes to existing functionality
 - ✅ Build time: ~7-9s (unchanged)
-- ✅ Bundle size: 156KB CSS, 523KB JS (similar to before)
+- ✅ Bundle size: 163KB CSS (↑6KB for animations), 523KB JS
+- ✅ Animation utilities properly loaded from tailwindcss-animate
 
 ## Impact
 
