@@ -35,7 +35,7 @@ import { useAuth } from '../lib/auth-context';
 import { submissionApi, userApi } from '../lib/api';
 import { toast } from 'sonner';
 import { FlagIcon } from '../components/FlagIcon';
-import { getCountryName } from '../lib/mock-data';
+import { getCountryName, getCountryCode } from '../lib/mock-data';
 
 /* ------------------ TYPES ------------------ */
 
@@ -232,7 +232,7 @@ useEffect(() => {
                   <MapPin className="h-4 w-4" />
                   {safeUser.country && (
                     <FlagIcon 
-                      countryCode={safeUser.country} 
+                      countryCode={getCountryCode(safeUser.country)} 
                       countryName={getCountryName(safeUser.country)} 
                       size="sm" 
                     />

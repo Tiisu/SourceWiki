@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { getRestCountriesFlagUrl } from '../lib/restcountries-service';
 
 interface FlagIconProps {
@@ -32,6 +32,12 @@ export const FlagIcon: React.FC<FlagIconProps> = ({
 }) => {
   const [imageSource, setImageSource] = useState<'primary' | 'fallback1' | 'fallback2'>('primary');
   const [hasError, setHasError] = useState(false);
+
+  // Reset fallback state when countryCode changes
+  useEffect(() => {
+    setImageSource('primary');
+    setHasError(false);
+  }, [countryCode]);
 
   const sizeClasses = {
     sm: 'w-4 h-3',

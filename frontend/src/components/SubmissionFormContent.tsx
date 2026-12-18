@@ -10,6 +10,7 @@ import { submissionApi } from '../lib/api';
 import { toast } from 'sonner';
 import { Upload, Link2, FileText, CheckCircle, AlertCircle } from 'lucide-react';
 import { Alert, AlertDescription } from './ui/alert';
+import { useAuth } from '../lib/auth-context';
 
 interface SubmissionFormContentProps {
   onSuccess?: () => void;
@@ -17,6 +18,7 @@ interface SubmissionFormContentProps {
 }
 
 export const SubmissionFormContent: React.FC<SubmissionFormContentProps> = ({ onSuccess, onCancel }) => {
+  const { user, updateUser } = useAuth();
   const [submissionType, setSubmissionType] = useState<'url' | 'pdf'>('url');
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
