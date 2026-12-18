@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { useAuth } from '../lib/auth-context';
 import { COUNTRIES } from '../lib/mock-data';
+import { FlagIcon } from '../components/FlagIcon';
 import { toast } from 'sonner';
 import { ArrowRight, BookOpen, Globe2, Loader2 } from 'lucide-react';
 import './AuthPage.css';
@@ -196,7 +197,10 @@ export const AuthPage: React.FC = () => {
                     <SelectContent>
                       {COUNTRIES.map((country) => (
                         <SelectItem key={country.code} value={country.code}>
-                          {country.flag} {country.name}
+                          <div className="flex items-center gap-2">
+                            <FlagIcon countryCode={country.code} countryName={country.name} size="sm" />
+                            <span>{country.name}</span>
+                          </div>
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -235,7 +239,7 @@ export const AuthPage: React.FC = () => {
           <form onSubmit={handleRegister} className="auth-form">
             <div className="auth-field"><Label htmlFor="register-username">Username</Label><Input className="auth-input" id="register-username" type="text" placeholder="Choose a username" value={registerUsername} onChange={(e) => setRegisterUsername(e.target.value)} required /></div>
             <div className="auth-field"><Label htmlFor="register-email">Email</Label><Input className="auth-input" id="register-email" type="email" placeholder="your.email@example.com" value={registerEmail} onChange={(e) => setRegisterEmail(e.target.value)} required /></div>
-            <div className="auth-field"><Label htmlFor="register-country">Country</Label><Select value={registerCountry} onValueChange={setRegisterCountry}><SelectTrigger id="register-country" className="auth-input auth-select-trigger"><SelectValue placeholder="Select your country" /></SelectTrigger><SelectContent>{COUNTRIES.map((country) => <SelectItem key={country.code} value={country.code}>{country.flag} {country.name}</SelectItem>)}</SelectContent></Select></div>
+            <div className="auth-field"><Label htmlFor="register-country">Country</Label><Select value={registerCountry} onValueChange={setRegisterCountry}><SelectTrigger id="register-country" className="auth-input auth-select-trigger"><SelectValue placeholder="Select your country" /></SelectTrigger><SelectContent>{COUNTRIES.map((country) => <SelectItem key={country.code} value={country.code}><div className="flex items-center gap-2"><FlagIcon countryCode={country.code} countryName={country.name} size="sm" /><span>{country.name}</span></div></SelectItem>)}</SelectContent></Select></div>
             <div className="auth-field"><Label htmlFor="register-password">Password</Label><Input className="auth-input" id="register-password" type="password" placeholder="Create a password" value={registerPassword} onChange={(e) => setRegisterPassword(e.target.value)} required /></div>
             <p className="auth-agreement">By registering, you agree to help maintain Wikipedia's source quality standards.</p>
             <Button type="submit" className="auth-primary" disabled={loading}>{loading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Creating account...</> : <>Create Account <ArrowRight size={15} /></>}</Button>

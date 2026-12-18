@@ -27,12 +27,13 @@ import {
 } from "../components/ui/table";
 import {
   COUNTRIES,
+  getCountryCode,
   getCategoryIcon,
   getCategoryColor,
-  getCountryFlag,
   getCountryName,
   getReliabilityColor,
 } from "../lib/mock-data";
+import { FlagIcon } from "../components/FlagIcon";
 import { submissionApi } from "../lib/api";
 import { toast } from "sonner";
 import {
@@ -349,7 +350,10 @@ export const PublicDirectory: React.FC = () => {
                 <SelectItem value="all">All Countries</SelectItem>
                 {COUNTRIES.map((country) => (
                   <SelectItem key={country.code} value={country.code}>
-                    {country.flag} {country.name}
+                    <div className="flex items-center gap-2">
+                      <FlagIcon countryCode={country.code} countryName={country.name} size="sm" />
+                      <span>{country.name}</span>
+                    </div>
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -503,7 +507,7 @@ export const PublicDirectory: React.FC = () => {
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Badge variant="outline">
-                        {getCountryFlag(submission.country)}{" "}
+                        <FlagIcon countryCode={getCountryCode(submission.country)} countryName={getCountryName(submission.country)} size="sm" />{" "}
                         {submission.country}
                       </Badge>
                     </TooltipTrigger>
@@ -591,7 +595,7 @@ export const PublicDirectory: React.FC = () => {
                       <TableCell>{submission.publisher}</TableCell>
                       <TableCell>
                         <Badge variant="outline">
-                          {getCountryFlag(submission.country)}{" "}
+                          <FlagIcon countryCode={getCountryCode(submission.country)} countryName={getCountryName(submission.country)} size="sm" />{" "}
                           {submission.country}
                         </Badge>
                       </TableCell>

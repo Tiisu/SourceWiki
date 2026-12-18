@@ -24,10 +24,10 @@ import { useAuth } from '../lib/auth-context';
 import {
   getCategoryIcon,
   getCategoryColor,
-  getCountryFlag,
   getCountryName,
   getStatusColor,
 } from '../lib/mock-data';
+import { FlagIcon } from '../components/FlagIcon';
 import { submissionApi } from '../lib/api';
 import { toast } from 'sonner';
 
@@ -277,8 +277,9 @@ export const AdminDashboard: React.FC = () => {
                               <Badge variant="outline" className={getCategoryColor(submission.category)}>
                                 {submission.category}
                               </Badge>
-                              <Badge variant="outline">
-                                {getCountryFlag(submission.country)} {getCountryName(submission.country)}
+                              <Badge variant="outline" className="flex items-center gap-1">
+                                <FlagIcon countryCode={submission.country} countryName={getCountryName(submission.country)} size="sm" />
+                                <span>{getCountryName(submission.country)}</span>
                               </Badge>
                               <Badge variant="outline">
                                 {submission.mediaType === 'pdf' ? '📄 PDF' : '🔗 URL'}
@@ -383,8 +384,9 @@ export const AdminDashboard: React.FC = () => {
                         >
                           {submission.reliability === 'credible' ? '✅ Credible' : '❌ Unreliable'}
                         </Badge>
-                        <Badge variant="outline">
-                          {getCountryFlag(submission.country)} {getCountryName(submission.country)}
+                        <Badge variant="outline" className="flex items-center gap-1">
+                          <FlagIcon countryCode={submission.country} countryName={getCountryName(submission.country)} size="sm" />
+                          <span>{getCountryName(submission.country)}</span>
                         </Badge>
                       </div>
                       <a
@@ -433,9 +435,9 @@ export const AdminDashboard: React.FC = () => {
                   <Badge variant="outline" className={getCategoryColor(selectedSubmission.category)}>
                     {getCategoryIcon(selectedSubmission.category)} {selectedSubmission.category}
                   </Badge>
-                  <Badge variant="outline">
-                    {getCountryFlag(selectedSubmission.country)}{' '}
-                    {getCountryName(selectedSubmission.country)}
+                  <Badge variant="outline" className="flex items-center gap-1">
+                    <FlagIcon countryCode={selectedSubmission.country} countryName={getCountryName(selectedSubmission.country)} size="sm" />
+                    <span>{getCountryName(selectedSubmission.country)}</span>
                   </Badge>
                 </div>
                 <a

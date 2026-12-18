@@ -11,7 +11,8 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
 import { Badge } from './ui/badge';
-import { COUNTRIES, getCountryName, getCountryFlag } from '../lib/mock-data';
+import { FlagIcon } from './FlagIcon';
+import { COUNTRIES, getCountryName } from '../lib/mock-data';
 
 export const CountryNavigation: React.FC = () => {
   const navigate = useNavigate();
@@ -45,7 +46,7 @@ export const CountryNavigation: React.FC = () => {
                     selectedCountry === country.code ? 'bg-blue-100 text-blue-800' : ''
                   }`}
                 >
-                  <span aria-hidden="true">{country.flag}</span>
+                  <FlagIcon countryCode={country.code} countryName={country.name} size="sm" />
                   <span>{country.name}</span>
                 </Button>
               ))}
@@ -70,7 +71,7 @@ export const CountryNavigation: React.FC = () => {
                   onClick={() => handleCountrySelect(country.code)}
                   className="flex items-center space-x-3 cursor-pointer"
                 >
-                  <span className="text-lg">{country.flag}</span>
+                  <FlagIcon countryCode={country.code} countryName={country.name} size="md" />
                   <div className="flex-1">
                     <div className="font-medium">{country.name}</div>
                     <div className="text-xs text-muted-foreground">{country.code}</div>
@@ -90,7 +91,7 @@ export const CountryNavigation: React.FC = () => {
                   onClick={() => handleCountrySelect(country.code)}
                   className="flex items-center space-x-3 cursor-pointer"
                 >
-                  <span className="text-lg">{country.flag}</span>
+                  <FlagIcon countryCode={country.code} countryName={country.name} size="md" />
                   <div className="flex-1">
                     <div className="font-medium">{country.name}</div>
                     <div className="text-xs text-muted-foreground">{country.code}</div>
@@ -116,7 +117,7 @@ export const CountryNavigation: React.FC = () => {
                 selectedCountry === country.code ? 'bg-blue-100 text-blue-800' : ''
               }`}
             >
-              <span aria-hidden="true">{country.flag}</span>
+              <FlagIcon countryCode={country.code} countryName={country.name} size="sm" />
               <span>{country.name}</span>
             </Button>
           ))}
