@@ -1,10 +1,14 @@
+
 name: CI
 
 on:
   push:
-    branches: [ main, 'T449422-build-reports-page' ]
+    branches:
+      - main
+      - T449420-source-detail-page
   pull_request:
-    branches: [ main ]
+    branches:
+      - main
 
 jobs:
   build-and-test:
@@ -15,35 +19,33 @@ jobs:
         node-version: [24.x]
 
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-    - name: Use Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@v4
-      with:
-        node-version: ${{ matrix.node-version }}
-        cache: 'npm'
-        cache-dependency-path: |
-          backend/package-lock.json
-          frontend/package-lock.json
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
 
-    - name: Install backend dependencies
-      working-directory: ./backend
-      run: npm ci
+      - name: Install backend dependencies
+        working-directory: ./backend
+        run: npm ci
 
-    # In-memory SQLite: fast, no services needed
-    - name: Run backend tests (SQLite)
-      working-directory: ./backend
-      run: npm test
+      - name: Run backend tests (SQLite)
+        working-directory: ./backend
+        run: npm test
 
-    - name: Install frontend dependencies
-      working-directory: ./frontend
-      run: npm ci
+      - name: Install frontend dependencies
+        working-directory: ./frontend
+        run: npm ci
 
-    - name: Build frontend
-      working-directory: ./frontend
-      run: npm run build
+      - name: Build frontend
+        working-directory: ./frontend
+        run: npm run build
 
-  # Same tests against MariaDB, the database ToolsDB runs in production
   backend-tests-mariadb:
     runs-on: ubuntu-latest
 
@@ -62,25 +64,25 @@ jobs:
           --health-retries=20
 
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-    - uses: actions/setup-node@v4
-      with:
-        node-version: 24.x
-        cache: 'npm'
-        cache-dependency-path: backend/package-lock.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
 
-    - name: Install backend dependencies
-      working-directory: ./backend
-      run: npm ci
+      - name: Install backend dependencies
+        working-directory: ./backend
+        run: npm ci
 
-    - name: Run backend tests (MariaDB)
-      working-directory: ./backend
-      env:
-        TEST_DB_DIALECT: mariadb
-        TEST_DB_HOST: 127.0.0.1
-        TEST_DB_PORT: 3306
-        TEST_DB_USER: root
-        TEST_DB_PASSWORD: test
-        TEST_DB_NAME: sourcewiki_test
-      run: npm test
+      - name: Run backend tests (MariaDB)
+        working-directory: ./backend
+        env:
+          TEST_DB_DIALECT: mariadb
+          TEST_DB_HOST: 127.0.0.1
+          TEST_DB_PORT: 3306
+          TEST_DB_USER: root
+          TEST_DB_PASSWORD: test
+          TEST_DB_NAME: sourcewiki_test
+        run: npm test
