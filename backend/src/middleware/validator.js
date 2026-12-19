@@ -90,6 +90,36 @@ export const submissionValidation = [
     .withMessage('Category must be primary, secondary, or unreliable')
 ];
 
+// Editing a pending submission: the same rules as creating one, but every field
+// is optional because only the fields being changed are sent
+export const submissionUpdateValidation = [
+  body('title')
+    .optional()
+    .trim()
+    .customSanitizer(sanitizeXSS)
+    .notEmpty()
+    .withMessage('Title cannot be empty')
+    .isLength({ max: 200 })
+    .withMessage('Title cannot exceed 200 characters'),
+  body('publisher')
+    .optional()
+    .trim()
+    .notEmpty()
+    .withMessage('Publisher cannot be empty')
+    .isLength({ max: 100 })
+    .withMessage('Publisher cannot exceed 100 characters'),
+  body('category')
+    .optional()
+    .isIn(['primary', 'secondary', 'unreliable'])
+    .withMessage('Category must be primary, secondary, or unreliable'),
+  // An empty value or null clears the article link
+  body('wikipediaArticle')
+    .optional({ values: 'falsy' })
+    .trim()
+    .isURL()
+    .withMessage('Wikipedia article must be a valid URL')
+];
+
 
 export const verificationValidation = [
   body('status')

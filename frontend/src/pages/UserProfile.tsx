@@ -30,7 +30,22 @@ import {
   Loader2,
   Globe,
   Lock,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
+import { Button } from '../components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../components/ui/alert-dialog';
+import { SubmissionModal } from '../components/SubmissionModal';
+import type { EditableSubmission } from '../components/SubmissionFormContent';
 import { useAuth } from '../lib/auth-context';
 import { submissionApi, userApi } from '../lib/api';
 import { toast } from 'sonner';
@@ -57,6 +72,8 @@ interface Submission {
   id: string;
   count: number;
   submissions: {id: string; url: String; title: String; publisher: String; country: String; Category: String; status: String; credibility: String;
+  category?: string;
+  wikipediaArticle?: string | null;
   fileType:String;
   fileName: String;
   submittedDate: Date;}[];
@@ -70,6 +87,21 @@ interface Submission {
   page?: number;
   pages?: number;
 }
+
+type SubmissionItem = Submission['submissions'][number];
+
+/** The values the edit form starts with */
+const toEditable = (sub: SubmissionItem): EditableSubmission => ({
+  id: sub.id,
+  url: String(sub.url ?? ''),
+  title: String(sub.title ?? ''),
+  publisher: String(sub.publisher ?? ''),
+  country: String(sub.country ?? ''),
+  category: (sub.category ?? 'secondary') as EditableSubmission['category'],
+  wikipediaArticle: sub.wikipediaArticle ?? '',
+  fileType: String(sub.fileType ?? 'url') === 'pdf' ? 'pdf' : 'url',
+  fileName: sub.fileName ? String(sub.fileName) : null,
+});
 
 /* ------------------ COMPONENT ------------------ */
 
@@ -93,7 +125,38 @@ export const UserProfile = () => {
   const [badgeRules, setBadgeRules] = useState<BadgeRule[]>([]);
   const [loading, setLoading] = useState(true);
   const [badgesLoading, setBadgesLoading] = useState(true);
+  const [editing, setEditing] = useState<EditableSubmission | null>(null);
+  const [deleting, setDeleting] = useState<SubmissionItem | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const points = 10;
+
+  /* ------------------ EDIT / DELETE PENDING SUBMISSIONS ------------------ */
+
+  const handleSaved = (saved: EditableSubmission) => {
+    setSubmissions(prev => ({
+      ...prev,
+      submissions: prev.submissions.map(s => (s.id === saved.id ? { ...s, ...saved } : s)),
+    }));
+  };
+
+  const handleDelete = async () => {
+    if (!deleting) return;
+    setDeleteBusy(true);
+    try {
+      await submissionApi.delete(deleting.id);
+      setSubmissions(prev => ({
+        ...prev,
+        count: Math.max(0, prev.count - 1),
+        submissions: prev.submissions.filter(s => s.id !== deleting.id),
+      }));
+      toast.success('Submission deleted');
+      setDeleting(null);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not delete the submission');
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
 
   /* ------------------ FETCH BADGE RULES ------------------ */
 
@@ -615,6 +678,31 @@ useEffect(() => {
                             </div>
                         
                           
+                          {/* Only pending submissions can still be changed */}
+                          {sub.status === 'pending' && (
+                            <div className="flex items-center gap-2">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setEditing(toEditable(sub))}
+                                aria-label={`Edit ${sub.title}`}
+                              >
+                                <Pencil className="h-4 w-4" />
+                                Edit
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
+                                onClick={() => setDeleting(sub)}
+                                aria-label={`Delete ${sub.title}`}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                                Delete
+                              </Button>
+                            </div>
+                          )}
+
                           <Badge
                             variant={
                               sub.status === 'verified'
@@ -637,6 +725,42 @@ useEffect(() => {
           </TabsContent>
         </Tabs>
       </div>
+
+      <SubmissionModal
+        open={editing !== null}
+        onOpenChange={(open) => !open && setEditing(null)}
+        submission={editing ?? undefined}
+        onSaved={handleSaved}
+      />
+
+      <AlertDialog
+        open={deleting !== null}
+        onOpenChange={(open) => !open && !deleteBusy && setDeleting(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this submission?</AlertDialogTitle>
+            <AlertDialogDescription>
+              "{deleting?.title}" will be removed before a verifier reviews it. This can't be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteBusy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-white hover:bg-destructive/90"
+              disabled={deleteBusy}
+              onClick={(e) => {
+                // Keep the dialog open until the delete has finished
+                e.preventDefault();
+                handleDelete();
+              }}
+            >
+              {deleteBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };
