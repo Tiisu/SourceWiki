@@ -60,6 +60,7 @@ export async function fetchWikidataCountryMetadata(
   }
 
   try {
+    // First, fetch the country entity
     const response = await fetch(
       `https://www.wikidata.org/wiki/Special:EntityData/${wikidataId}.json`
     );
@@ -81,19 +82,44 @@ export async function fetchWikidataCountryMetadata(
     // Population (P1082)
     const population = extractPopulation(claims.P1082);
     
+    // Collect all entity IDs we need to fetch
+    const entityIds = new Set<string>();
+    
     // Capital (P36)
-    const capital = extractLabel(claims.P36, data.entities);
+    if (claims.P36 && claims.P36.length > 0) {
+      const capitalId = claims.P36[0]?.mainsnak?.datavalue?.value?.id;
+      if (capitalId) entityIds.add(capitalId);
+    }
     
-    // Official language (P37)
-    const languages = extractLanguages(claims.P37, data.entities);
+    // Official language (P37) - up to 3 languages
+    if (claims.P37 && claims.P37.length > 0) {
+      claims.P37.slice(0, 3).forEach((claim: any) => {
+        const langId = claim?.mainsnak?.datavalue?.value?.id;
+        if (langId) entityIds.add(langId);
+      });
+    }
     
-    // Located in continent (P30) or part of (P361)
-    const region = extractRegion(claims.P30, data.entities);
+    // Located in continent (P30)
+    if (claims.P30 && claims.P30.length > 0) {
+      const continentId = claims.P30[0]?.mainsnak?.datavalue?.value?.id;
+      if (continentId) entityIds.add(continentId);
+    }
+    
+    // Fetch all entities in one request
+    let entityLabels: { [key: string]: string } = {};
+    if (entityIds.size > 0) {
+      entityLabels = await fetchEntityLabels(Array.from(entityIds));
+    }
+    
+    // Extract labels with fetched data
+    const capital = extractLabelWithData(claims.P36, entityLabels);
+    const languages = extractLanguagesWithData(claims.P37, entityLabels);
+    const region = extractRegionWithData(claims.P30, entityLabels);
     
     // Description
     const description = entity.descriptions?.en?.value || '';
     
-    // Official name (P1448)
+    // Official name
     const officialName = entity.labels?.en?.value || countryName;
 
     return {
@@ -110,6 +136,40 @@ export async function fetchWikidataCountryMetadata(
   } catch (error) {
     console.error('Error fetching Wikidata:', error);
     return createFallbackMetadata(countryCode, countryName, wikidataId);
+  }
+}
+
+/**
+ * Fetch entity labels in one batch request using wbgetentities
+ */
+async function fetchEntityLabels(entityIds: string[]): Promise<{ [key: string]: string }> {
+  if (entityIds.length === 0) return {};
+  
+  try {
+    const url = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${entityIds.join('|')}&props=labels&languages=en&format=json&origin=*`;
+    
+    const response = await fetch(url);
+    
+    if (!response.ok) {
+      throw new Error('Failed to fetch entity labels');
+    }
+    
+    const data = await response.json();
+    const labels: { [key: string]: string } = {};
+    
+    if (data.entities) {
+      Object.keys(data.entities).forEach((entityId) => {
+        const entity = data.entities[entityId];
+        if (entity.labels && entity.labels.en) {
+          labels[entityId] = entity.labels.en.value;
+        }
+      });
+    }
+    
+    return labels;
+  } catch (error) {
+    console.error('Error fetching entity labels:', error);
+    return {};
   }
 }
 
@@ -138,31 +198,31 @@ function extractPopulation(populationClaims: any): string | undefined {
 }
 
 /**
- * Extract label from entity reference
+ * Extract label from entity reference with fetched data
  */
-function extractLabel(claims: any, entities: any): string | undefined {
+function extractLabelWithData(claims: any, entityLabels: { [key: string]: string }): string | undefined {
   if (!claims || claims.length === 0) return undefined;
   
   const entityId = claims[0]?.mainsnak?.datavalue?.value?.id;
-  if (entityId && entities[entityId]) {
-    return entities[entityId].labels?.en?.value;
+  if (entityId && entityLabels[entityId]) {
+    return entityLabels[entityId];
   }
   
   return undefined;
 }
 
 /**
- * Extract languages from claims
+ * Extract languages from claims with fetched data
  */
-function extractLanguages(languageClaims: any, entities: any): string | undefined {
+function extractLanguagesWithData(languageClaims: any, entityLabels: { [key: string]: string }): string | undefined {
   if (!languageClaims || languageClaims.length === 0) return undefined;
   
   const languages = languageClaims
     .slice(0, 3) // Limit to first 3 languages
     .map((claim: any) => {
       const entityId = claim?.mainsnak?.datavalue?.value?.id;
-      if (entityId && entities[entityId]) {
-        return entities[entityId].labels?.en?.value;
+      if (entityId && entityLabels[entityId]) {
+        return entityLabels[entityId];
       }
       return null;
     })
@@ -175,14 +235,14 @@ function extractLanguages(languageClaims: any, entities: any): string | undefine
 }
 
 /**
- * Extract region/continent from claims
+ * Extract region/continent from claims with fetched data
  */
-function extractRegion(continentClaims: any, entities: any): string | undefined {
+function extractRegionWithData(continentClaims: any, entityLabels: { [key: string]: string }): string | undefined {
   if (!continentClaims || continentClaims.length === 0) return undefined;
   
   const entityId = continentClaims[0]?.mainsnak?.datavalue?.value?.id;
-  if (entityId && entities[entityId]) {
-    return entities[entityId].labels?.en?.value;
+  if (entityId && entityLabels[entityId]) {
+    return entityLabels[entityId];
   }
   
   return undefined;
