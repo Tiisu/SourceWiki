@@ -9,6 +9,7 @@ import {
   seedTestData
 } from '../utils/testHelpers.js';
 import Submission from '../../src/models/Submission.js';
+import { ErrorCodes } from '../../src/utils/errorCodes.js';
 
 describe('Submissions API Integration Tests', () => {
   let app;
@@ -195,6 +196,103 @@ describe('Submissions API Integration Tests', () => {
       expect(response.body.submissions.length).toBeLessThanOrEqual(5);
       expect(response.body).toHaveProperty('page');
     });
+
+    describe('sorting and filtering across all pages', () => {
+      const day = (n) => new Date(Date.UTC(2026, 0, 1 + n));
+
+      // 12 approved sources: source i has the i-th title and was verified on
+      // day i. The PDFs and the unreliable ones are the oldest. They are created
+      // in a shuffled order, so the default order (newest submitted first)
+      // matches neither the date nor the title order, and puts none of the PDFs
+      // or unreliable ones on the first page.
+      beforeEach(async () => {
+        const submitter = await createTestUser();
+        const titles = [
+          'apple', 'Banana', 'cherry', 'Date', 'elder', 'Fig',
+          'grape', 'Honeydew', 'kiwi', 'Lemon', 'mango', 'Nectarine'
+        ];
+        const creationOrder = [5, 0, 9, 2, 11, 7, 1, 10, 3, 8, 4, 6];
+        for (const i of creationOrder) {
+          await createTestSubmission(
+            {
+              url: `https://example.com/source-${i}`,
+              title: titles[i],
+              status: 'approved',
+              credibility: i < 3 ? 'unreliable' : 'credible',
+              fileType: i < 2 ? 'pdf' : 'url',
+              verifiedAt: day(i)
+            },
+            submitter
+          );
+        }
+      });
+
+      const list = (query) => request(app).get('/api/submissions').query({ limit: 5, ...query });
+
+      it('should filter by file type across all pages', async () => {
+        const response = await list({ fileType: 'pdf' }).expect(200);
+
+        expect(response.body.total).toBe(2);
+        expect(response.body.submissions.map((s) => s.title).sort()).toEqual(['Banana', 'apple']);
+        expect(response.body.submissions.every((s) => s.fileType === 'pdf')).toBe(true);
+      });
+
+      it('should filter by credibility across all pages', async () => {
+        const response = await list({ credibility: 'unreliable' }).expect(200);
+
+        expect(response.body.total).toBe(3);
+        expect(response.body.submissions.every((s) => s.credibility === 'unreliable')).toBe(true);
+      });
+
+      it('should combine filters', async () => {
+        const response = await list({ credibility: 'credible', fileType: 'url' }).expect(200);
+
+        expect(response.body.total).toBe(9);
+      });
+
+      it('should sort by verified date, newest first, across pages', async () => {
+        const page1 = await list({ sort: 'date-desc', page: 1 }).expect(200);
+        const page2 = await list({ sort: 'date-desc', page: 2 }).expect(200);
+
+        const dates = [...page1.body.submissions, ...page2.body.submissions].map((s) => s.verifiedAt);
+        expect(page1.body.submissions[0].title).toBe('Nectarine');
+        expect(dates).toEqual([...dates].sort().reverse());
+      });
+
+      it('should sort by verified date, oldest first', async () => {
+        const response = await list({ sort: 'date-asc' }).expect(200);
+
+        expect(response.body.submissions.map((s) => s.title)).toEqual([
+          'apple', 'Banana', 'cherry', 'Date', 'elder'
+        ]);
+      });
+
+      it('should sort by title A-Z ignoring case', async () => {
+        const response = await list({ sort: 'title-asc' }).expect(200);
+
+        expect(response.body.submissions.map((s) => s.title)).toEqual([
+          'apple', 'Banana', 'cherry', 'Date', 'elder'
+        ]);
+      });
+
+      it('should sort by title Z-A, continuing on the next page', async () => {
+        const response = await list({ sort: 'title-desc', page: 2 }).expect(200);
+
+        expect(response.body.submissions.map((s) => s.title)).toEqual([
+          'grape', 'Fig', 'elder', 'Date', 'cherry'
+        ]);
+      });
+
+      it.each([
+        ['sort', 'popular'],
+        ['credibility', 'maybe'],
+        ['fileType', 'video']
+      ])('should return 400 for an unknown %s value', async (param, value) => {
+        const response = await list({ [param]: value }).expect(400);
+
+        expect(response.body.errors.map((e) => e.field)).toContain(param);
+      });
+    });
   });
 
   describe('GET /api/submissions/:id', () => {
@@ -304,9 +402,115 @@ describe('Submissions API Integration Tests', () => {
 
       expect(response.body.success).toBe(false);
     });
+
+    it('should update the category and Wikipedia article', async () => {
+      const user = await createTestUser();
+      const submission = await createTestSubmission({}, user);
+
+      const response = await request(app)
+        .put(`/api/submissions/${submission._id}`)
+        .set('Authorization', getAuthHeader(user))
+        .send({
+          category: 'primary',
+          wikipediaArticle: 'https://en.wikipedia.org/wiki/Accra'
+        })
+        .expect(200);
+
+      expect(response.body.submission.category).toBe('primary');
+      expect(response.body.submission.wikipediaArticle).toBe('https://en.wikipedia.org/wiki/Accra');
+    });
+
+    it('should clear the Wikipedia article when it is sent as null', async () => {
+      const user = await createTestUser();
+      const submission = await createTestSubmission(
+        { wikipediaArticle: 'https://en.wikipedia.org/wiki/Accra' },
+        user
+      );
+
+      await request(app)
+        .put(`/api/submissions/${submission._id}`)
+        .set('Authorization', getAuthHeader(user))
+        .send({ wikipediaArticle: null })
+        .expect(200);
+
+      const updated = await Submission.findByPk(submission._id);
+      expect(updated.wikipediaArticle).toBeNull();
+    });
+
+    it('should not change the URL or country', async () => {
+      const user = await createTestUser();
+      const submission = await createTestSubmission({}, user);
+
+      await request(app)
+        .put(`/api/submissions/${submission._id}`)
+        .set('Authorization', getAuthHeader(user))
+        .send({ title: 'Updated Title', url: 'https://other.example.com', country: 'Nigeria' })
+        .expect(200);
+
+      const updated = await Submission.findByPk(submission._id);
+      expect(updated.title).toBe('Updated Title');
+      expect(updated.url).toBe(submission.url);
+      expect(updated.country).toBe(submission.country);
+    });
+
+    it('should return 400 when the submission has already been reviewed', async () => {
+      const user = await createTestUser();
+      const verifier = await createTestVerifier();
+      const submission = await createTestSubmission(
+        { status: 'approved', credibility: 'credible', verifier: verifier.id, verifiedAt: new Date() },
+        user
+      );
+
+      const response = await request(app)
+        .put(`/api/submissions/${submission._id}`)
+        .set('Authorization', getAuthHeader(user))
+        .send({ title: 'Updated Title' })
+        .expect(400);
+
+      expect(response.body.success).toBe(false);
+      const unchanged = await Submission.findByPk(submission._id);
+      expect(unchanged.title).toBe('Test Article');
+    });
+
+    it.each([
+      ['an empty title', { title: '   ' }, 'title'],
+      ['a title over 200 characters', { title: 'a'.repeat(201) }, 'title'],
+      ['an empty publisher', { publisher: '' }, 'publisher'],
+      ['an unknown category', { category: 'excellent' }, 'category'],
+      ['an invalid Wikipedia article URL', { wikipediaArticle: 'not a url' }, 'wikipediaArticle']
+    ])('should return 400 for %s', async (_name, body, field) => {
+      const user = await createTestUser();
+      const submission = await createTestSubmission({}, user);
+
+      const response = await request(app)
+        .put(`/api/submissions/${submission._id}`)
+        .set('Authorization', getAuthHeader(user))
+        .send(body)
+        .expect(400);
+
+      expect(response.body.errors.map((e) => e.field)).toContain(field);
+      const unchanged = await Submission.findByPk(submission._id);
+      expect(unchanged.title).toBe('Test Article');
+    });
+
+    it('should strip HTML from an edited title', async () => {
+      const user = await createTestUser();
+      const submission = await createTestSubmission({}, user);
+
+      const response = await request(app)
+        .put(`/api/submissions/${submission._id}`)
+        .set('Authorization', getAuthHeader(user))
+        .send({ title: 'Safe <script>alert(1)</script>title' })
+        .expect(200);
+
+      expect(response.body.submission.title).not.toContain('<script>');
+    });
   });
 
   describe('DELETE /api/submissions/:id', () => {
+    // Approved submissions must have a credibility rating
+    const reviewed = (status) => (status === 'approved' ? { status, credibility: 'credible' } : { status });
+
     it('should delete submission when user is the submitter', async () => {
       const user = await createTestUser();
       const authHeader = getAuthHeader(user);
@@ -336,6 +540,46 @@ describe('Submissions API Integration Tests', () => {
         .expect(403);
 
       expect(response.body.success).toBe(false);
+    });
+
+    it.each(['approved', 'rejected'])('should not let the submitter delete a %s submission', async (status) => {
+      const user = await createTestUser();
+      const submission = await createTestSubmission(reviewed(status), user);
+
+      const response = await request(app)
+        .delete(`/api/submissions/${submission._id}`)
+        .set('Authorization', getAuthHeader(user))
+        .expect(400);
+
+      expect(response.body.success).toBe(false);
+      expect(response.body.errorCode).toBe(ErrorCodes.SUBMISSION_LOCKED);
+      expect(await Submission.findByPk(submission._id)).not.toBeNull();
+    });
+
+    it.each(['pending', 'approved', 'rejected'])('should let an admin delete a %s submission', async (status) => {
+      const owner = await createTestUser();
+      const admin = await createTestAdmin();
+      const submission = await createTestSubmission(reviewed(status), owner);
+
+      await request(app)
+        .delete(`/api/submissions/${submission._id}`)
+        .set('Authorization', getAuthHeader(admin))
+        .expect(200);
+
+      expect(await Submission.findByPk(submission._id)).toBeNull();
+    });
+
+    it('should not let a verifier delete someone else\'s submission', async () => {
+      const owner = await createTestUser();
+      const verifier = await createTestVerifier();
+      const submission = await createTestSubmission({ status: 'pending' }, owner);
+
+      await request(app)
+        .delete(`/api/submissions/${submission._id}`)
+        .set('Authorization', getAuthHeader(verifier))
+        .expect(403);
+
+      expect(await Submission.findByPk(submission._id)).not.toBeNull();
     });
   });
 
