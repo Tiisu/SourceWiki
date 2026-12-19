@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ main, 'T449422-build-reports-page' ]
+    branches: [ main ]
   pull_request:
     branches: [ main ]
 
