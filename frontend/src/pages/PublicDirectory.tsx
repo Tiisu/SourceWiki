@@ -69,7 +69,7 @@ interface Submission {
   verifiedAt?: string | null;
   fileType?: string;
   fileName?: string;
-  reliability?: string;
+  credibility?: 'credible' | 'unreliable' | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -94,6 +94,13 @@ const formatVerifiedDate = (date: string) =>
     day: "numeric",
   });
 
+// Only reviewed sources have a credibility rating; pending ones show as not rated
+const credibilityIcon = (credibility?: string | null) =>
+  credibility === "credible" ? "✅" : credibility === "unreliable" ? "❌" : "⏳";
+
+const credibilityLabel = (credibility?: string | null) =>
+  credibility === "credible" ? "Credible" : credibility === "unreliable" ? "Unreliable" : "Not rated";
+
 export const PublicDirectory: React.FC = () => {
   const [searchParams] = useSearchParams();
   const [submissions, setSubmissions] = useState<Submission[]>([]);
@@ -109,6 +116,7 @@ export const PublicDirectory: React.FC = () => {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalResults, setTotalResults] = useState(0);
+  const [credibleTotal, setCredibleTotal] = useState(0);
 
   // Filtering, sorting and paging all happen in the API, so they apply to every
   // matching source rather than only the page on screen
@@ -144,27 +152,46 @@ export const PublicDirectory: React.FC = () => {
   const loadSubmissions = async (isActive: () => boolean) => {
     setLoading(true);
     try {
-      const response = await submissionApi.getAll({
+      const filters = {
         country: filterCountry !== "all" ? filterCountry : undefined,
         category: filterCategory !== "all" ? filterCategory : undefined,
         status: filterStatus !== "all" ? filterStatus : undefined,
-        credibility:
-          filterReliability !== "all"
-            ? (filterReliability as "credible" | "unreliable")
-            : undefined,
         fileType:
           filterMediaType !== "all" ? (filterMediaType as "url" | "pdf") : undefined,
-        sort: sortBy as "date-desc" | "date-asc" | "title-asc" | "title-desc",
         search: searchQuery || undefined,
-        page,
-        limit: 20,
-      });
+      };
+      const credibility =
+        filterReliability !== "all"
+          ? (filterReliability as "credible" | "unreliable")
+          : undefined;
+
+      // The Credible count covers every matching source, not only this page.
+      // With no reliability filter, ask the API how many of them are credible
+      const [response, credibleResponse] = await Promise.all([
+        submissionApi.getAll({
+          ...filters,
+          credibility,
+          sort: sortBy as "date-desc" | "date-asc" | "title-asc" | "title-desc",
+          page,
+          limit: 20,
+        }),
+        credibility
+          ? null
+          : submissionApi.getAll({ ...filters, credibility: "credible", page: 1, limit: 1 }),
+      ]);
 
       if (!isActive()) return;
       if (response.success) {
         setSubmissions(response.submissions);
         setTotalPages(response.pages);
         setTotalResults(response.total);
+        setCredibleTotal(
+          credibility === "credible"
+            ? response.total
+            : credibility === "unreliable"
+              ? 0
+              : (credibleResponse?.total ?? 0)
+        );
       }
     } catch (error) {
       if (isActive()) toast.error("Failed to load submissions");
@@ -175,9 +202,7 @@ export const PublicDirectory: React.FC = () => {
 
   const stats = useMemo(() => {
     const total = totalResults;
-    const credible = submissions.filter(
-      (s) => s.reliability === "credible"
-    ).length;
+    const credible = credibleTotal;
     const countries = new Set(
       submissions.map((s) => s.country)
     ).size;
@@ -186,7 +211,7 @@ export const PublicDirectory: React.FC = () => {
     ).length;
 
     return { total, credible, countries, primary };
-  }, [submissions, totalResults]);
+  }, [submissions, totalResults, credibleTotal]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-12">
@@ -432,16 +457,18 @@ export const PublicDirectory: React.FC = () => {
                     <TooltipTrigger asChild>
                       <Badge
                         variant="outline"
-                        className={getReliabilityColor(submission.reliability)}
+                        className={getReliabilityColor(submission.credibility ?? undefined)}
                       >
-                        {submission.reliability === "credible" ? "✅" : "❌"}
+                        {credibilityIcon(submission.credibility)}
                       </Badge>
                     </TooltipTrigger>
                     <TooltipContent>
                       <p className="max-w-xs text-sm">
-                        {submission.reliability === "credible"
+                        {submission.credibility === "credible"
                           ? "Verified as a reliable source according to Wikipedia guidelines."
-                          : "Reviewed and marked as unreliable by verifiers."}
+                          : submission.credibility === "unreliable"
+                            ? "Reviewed and marked as unreliable by verifiers."
+                            : "Not rated yet: this source hasn't been reviewed."}
                       </p>
                     </TooltipContent>
                   </Tooltip>
@@ -596,12 +623,11 @@ export const PublicDirectory: React.FC = () => {
                         <Badge
                           variant="outline"
                           className={getReliabilityColor(
-                            submission.reliability
+                            submission.credibility ?? undefined
                           )}
                         >
-                          {submission.reliability === "credible"
-                            ? "✅ Credible"
-                            : "❌ Unreliable"}
+                          {credibilityIcon(submission.credibility)}{" "}
+                          {credibilityLabel(submission.credibility)}
                         </Badge>
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-sm">
