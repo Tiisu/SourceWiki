@@ -2,6 +2,7 @@ import request from 'supertest';
 import { createTestApp } from '../utils/testApp.js';
 import {
   createTestUser,
+  createTestSubmission,
   createTestAdmin,
   getAuthHeader,
   seedTestData
@@ -74,6 +75,43 @@ describe('Users API Integration Tests', () => {
       expect(response.body.user.points).toBe(100);
       expect(response.body.user).not.toHaveProperty('password');
       expect(response.body).toHaveProperty('stats');
+    });
+
+    it('should count every submission and the points earned from them', async () => {
+      const user = await createTestUser();
+      // More than 20, so counts can't come from the first page of submissions
+      const make = (n, data) =>
+        Promise.all(Array.from({ length: n }, () => createTestSubmission(data, user)));
+      await make(12, { status: 'approved', credibility: 'credible' });
+      await make(5, { status: 'approved', credibility: 'unreliable' });
+      await make(4, { status: 'pending' });
+      await make(3, { status: 'rejected' });
+      await createTestSubmission({ status: 'approved', credibility: 'credible' }); // someone else's
+
+      const response = await request(app)
+        .get(`/api/users/${user._id}`)
+        .expect(200);
+
+      expect(response.body.stats).toEqual({
+        total: 24,
+        approved: 17,
+        pending: 4,
+        rejected: 3,
+        approvedCredible: 12,
+        points: 12 * 25 + 5 * 10
+      });
+    });
+
+    it('should return zero stats for a user with no submissions', async () => {
+      const user = await createTestUser();
+
+      const response = await request(app)
+        .get(`/api/users/${user._id}`)
+        .expect(200);
+
+      expect(response.body.stats).toEqual({
+        total: 0, approved: 0, pending: 0, rejected: 0, approvedCredible: 0, points: 0
+      });
     });
 
     it('should return 404 for non-existent user', async () => {

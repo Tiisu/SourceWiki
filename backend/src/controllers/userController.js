@@ -2,10 +2,11 @@ import User from '../models/User.js';
 import Submission from '../models/Submission.js';
 import { isUuid, paginate, searchAny } from '../models/helpers.js';
 import { STATUS_COUNT_ATTRIBUTES, toStatusCounts } from '../models/queries.js';
+import { fn, literal } from 'sequelize';
 import AppError from '../utils/AppError.js';
 import { ErrorCodes } from '../utils/errorCodes.js';
 import cacheService from '../services/cacheService.js';
-import { BADGE_RULES } from '../services/gamificationService.js';
+import { BADGE_RULES, pointsFromSubmissions } from '../services/gamificationService.js';
 
 const notFound = (next) => next(new AppError('User not found', 404, ErrorCodes.RESOURCE_NOT_FOUND));
 
@@ -24,15 +25,26 @@ export const getUserProfile = async (req, res, next) => {
     // Get user's submission stats
     const [row] = await Submission.findAll({
       where: { submitter: user.id },
-      attributes: STATUS_COUNT_ATTRIBUTES,
+      attributes: [
+        ...STATUS_COUNT_ATTRIBUTES,
+        [fn('SUM', literal("CASE WHEN status = 'approved' AND credibility = 'credible' THEN 1 ELSE 0 END")), 'approvedCredible']
+      ],
       raw: true
     });
+    const counts = toStatusCounts(row);
+    const approvedCredible = Number(row?.approvedCredible) || 0;
 
     res.status(200).json({
       success: true,
       // This route is public, so never include the email
       user: user.getPublicView(),
-      stats: toStatusCounts(row)
+      stats: {
+        ...counts,
+        approvedCredible,
+        // Points earned from the user's own approved submissions (reviews and
+        // admin awards are not included)
+        points: pointsFromSubmissions({ approved: counts.approved, approvedCredible })
+      }
     });
   } catch (error) {
     next(error);
