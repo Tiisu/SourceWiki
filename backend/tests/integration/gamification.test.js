@@ -21,7 +21,7 @@ const submissionBody = (n = 1) => ({
   url: `https://example.com/article-${n}`,
   title: `Test Article ${n}`,
   publisher: 'Test Publisher',
-  country: 'Ghana',
+  country: 'GH', // Use country code, not full name
   category: 'secondary'
 });
 

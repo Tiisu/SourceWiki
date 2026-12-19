@@ -94,7 +94,7 @@ export const SubmissionFormContent: React.FC<SubmissionFormContentProps> = ({ on
         url: submissionType === 'url' ? url : `https://uploads.wikisource.org/${fileName}`,
         title,
         publisher,
-        country: COUNTRIES.find((c) => c.code === country)?.name || country,
+        country: country, // Send country code, not name
         category,
         wikipediaArticle: wikipediaArticle || undefined,
         fileType: submissionType,
