@@ -215,6 +215,7 @@ export const submissionApi = {
     category?: string;
     status?: string;
     search?: string;
+    submitter?: string;
     page?: number;
     limit?: number;
   }) => {

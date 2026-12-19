@@ -16,7 +16,7 @@ const notFound = (next) => next(new AppError('Country not found', 404, ErrorCode
 
 /**
  * JSON for countries with `userId` inside the given array fields replaced by
- * { _id, id, username, email }, like Mongoose `.populate('verifiers.userId')`.
+ * { _id, id, username }, like Mongoose `.populate('verifiers.userId')`.
  * Unknown users become null, as populate did.
  */
 const withPopulatedUsers = async (countries, fields) => {
@@ -30,8 +30,9 @@ const withPopulatedUsers = async (countries, fields) => {
     }
   }
 
+  // These responses are public, so only include public user fields (never email)
   const users = ids.size
-    ? await User.findAll({ where: { id: [...ids] }, attributes: ['id', 'username', 'email'] })
+    ? await User.findAll({ where: { id: [...ids] }, attributes: ['id', 'username'] })
     : [];
   const byId = new Map(users.map((user) => [String(user.id), user.toJSON()]));
 

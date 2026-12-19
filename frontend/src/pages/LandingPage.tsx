@@ -22,6 +22,7 @@ const sampleContributors = [
 ];
 
 interface LeaderboardEntry {
+  id?: string;
   username: string;
   country?: string | null;
   points?: number | null;
@@ -70,6 +71,7 @@ export const LandingPage: React.FC = () => {
           }));
           if (users.length > 0) {
             setLeaders(users.slice(0, 5).map((entry) => ({
+              id: entry.id,
               username: entry.username,
               country: entry.country || "—",
               points: entry.points ?? 0,
@@ -192,7 +194,7 @@ export const LandingPage: React.FC = () => {
 
         <section className="sw-section sw-leaders sw-leaders-centered" id="contributors"><div className="sw-shell">
           <div className="sw-leader-heading"><span className="sw-leader-kicker"><i /> Top Contributors</span><h2>Leading Contributors</h2><p>Our top verifiers check sources, confirm facts, and earn points for<br className="sw-desktop-break" /> keeping SourceWiki accurate and trusted</p></div>
-          <div className="sw-leaderboard">{leaders.map((entry, index) => <div className="sw-leader-row" key={`${entry.username}-${index}`}><span className={`sw-rank ${index === 0 ? "sw-rank-first" : ""}`}>{String(index + 1).padStart(2, "0")}</span><span className="sw-leader-name"><b>{entry.username}</b></span><span className="sw-leader-country"><Globe2 size={13} /> {entry.country}</span><span className="sw-points">{entry.points}</span><CheckCircle2 className="sw-leader-check" size={14} /></div>)}</div>
+          <div className="sw-leaderboard">{leaders.map((entry, index) => <div className="sw-leader-row" key={`${entry.username}-${index}`}><span className={`sw-rank ${index === 0 ? "sw-rank-first" : ""}`}>{String(index + 1).padStart(2, "0")}</span><span className="sw-leader-name"><b>{entry.id ? <Link to={`/users/${entry.id}`}>{entry.username}</Link> : entry.username}</b></span><span className="sw-leader-country"><Globe2 size={13} /> {entry.country}</span><span className="sw-points">{entry.points}</span><CheckCircle2 className="sw-leader-check" size={14} /></div>)}</div>
           <button className="sw-text-link sw-all-contributors" onClick={() => navigate("/directory")}>Meet the community <ArrowRight size={16} /></button>
         </div></section>
 
