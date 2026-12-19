@@ -117,17 +117,14 @@ function AppContent() {
                   <ul className="space-y-2 text-sm text-muted-foreground">
                     <li><a href="https://en.wikipedia.org/wiki/Wikipedia:Verifiability" target="_blank" rel="noreferrer" className="hover:underline">Wikipedia Verifiability Guidelines</a></li>
                     <li><a href="https://en.wikipedia.org/wiki/Wikipedia:Reliable_sources" target="_blank" rel="noreferrer" className="hover:underline">Reliable Sources Policy</a></li>
-                    <li><Link to="/#how-it-works" className="hover:underline">Community Guidelines</Link></li>
+                    <li><a href="https://meta.wikimedia.org/wiki/WikiSourceVerifier" target="_blank" rel="noreferrer" className="hover:underline">SourceWiki on Meta-Wiki</a></li>
                   </ul>
                 </div>
               </div>
 
               <div className="mt-8 pt-8 border-t text-center text-sm text-muted-foreground">
                 <p>
-                  © 2025 WikiSourceVerifier. Built for the Wikipedia community.
-                </p>
-                <p className="mt-2">
-                  This platform is connected to a real backend service.
+                  © {new Date().getFullYear()} WikiSourceVerifier. Built for the Wikipedia community.
                 </p>
               </div>
             </div>
