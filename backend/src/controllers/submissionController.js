@@ -9,6 +9,7 @@ import { ErrorCodes } from '../utils/errorCodes.js';
 import { sendEmail } from '../services/emailService.js';
 import cacheService from '../services/cacheService.js';
 import { awardEarnedBadgesSafely } from '../services/gamificationService.js';
+import { createNotificationsForVerifiers } from './notificationController.js';
 
 
 
@@ -93,6 +94,20 @@ export const createSubmission = async (req, res, next) => {
       console.error("Email notification failed:", emailErr);
     }
     // --- EMAIL NOTIFICATION LOGIC END ---
+
+    // --- IN-APP NOTIFICATION LOGIC START ---
+    try {
+      await createNotificationsForVerifiers(
+        country,
+        submission.id,
+        title,
+        populatedSubmission.submitterUser.username
+      );
+    } catch (notifErr) {
+      // Log error but don't fail the request
+      console.error("In-app notification failed:", notifErr);
+    }
+    // --- IN-APP NOTIFICATION LOGIC END ---
 
     // Invalidate submission caches
     await cacheService.invalidateSubmissions();

@@ -1,19 +1,34 @@
 import User from '../../src/models/User.js';
 import Submission from '../../src/models/Submission.js';
 import CountryStats from '../../src/models/CountryStats.js';
+import Notification from '../../src/models/Notification.js';
 import { generateAccessToken, generateRefreshToken } from '../../src/utils/jwt.js';
 
 /**
  * Create a test user with default or custom data
- * @param {Object} userData - User data to override defaults
+ * @param {String|Object} roleOrData - Role name or user data object
+ * @param {String} country - Country code (optional if roleOrData is an object)
  * @returns {Promise<Object>} Created user object
  */
-export const createTestUser = async (userData = {}) => {
+export const createTestUser = async (roleOrData = {}, country = null) => {
+  let userData = {};
+  
+  // Handle both signatures: (role, country) and (userData)
+  if (typeof roleOrData === 'string') {
+    userData = { role: roleOrData };
+    if (country) userData.country = country;
+  } else {
+    userData = roleOrData;
+  }
+
+  const timestamp = Date.now();
+  const random = Math.random().toString(36).substr(2, 9);
+  
   const defaultUser = {
-    username: `testuser_${Date.now()}`,
-    email: `test_${Date.now()}@example.com`,
+    username: `user_${timestamp}_${random}`,
+    email: `test_${timestamp}_${random}@example.com`,
     password: 'password123',
-    country: 'Ghana',
+    country: 'GH',
     role: 'contributor',
     points: 0,
     isActive: true,
@@ -176,8 +191,9 @@ export const seedTestData = async (options = {}) => {
  * @returns {Promise<void>}
  */
 export const cleanupTestData = async () => {
-  await User.destroy({ where: {}, truncate: true });
+  await Notification.destroy({ where: {}, truncate: true });
   await Submission.destroy({ where: {}, truncate: true });
+  await User.destroy({ where: {}, truncate: true });
   await CountryStats.destroy({ where: {}, truncate: true });
 };
 

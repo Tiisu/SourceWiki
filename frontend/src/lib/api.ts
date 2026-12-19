@@ -294,6 +294,31 @@ export const userApi = {
   getBadgeRules: () => api.get('/users/badges/rules'),
 };
 
+// Notification API
+export const notificationApi = {
+  getAll: (params?: {
+    unreadOnly?: boolean;
+    page?: number;
+    limit?: number;
+  }) => {
+    const query = new URLSearchParams();
+    if (params) {
+      if (params.unreadOnly) query.append('unreadOnly', 'true');
+      if (params.page) query.append('page', String(params.page));
+      if (params.limit) query.append('limit', String(params.limit));
+    }
+    return api.get(`/notifications?${query.toString()}`);
+  },
+
+  getUnreadCount: () => api.get('/notifications/unread/count'),
+
+  markAsRead: (id: string) => api.put(`/notifications/${id}/read`),
+
+  markAllAsRead: () => api.put('/notifications/read-all'),
+
+  delete: (id: string) => api.delete(`/notifications/${id}`),
+};
+
 const toQuery = (params?: Record<string, string | number | undefined>) => {
   const query = new URLSearchParams();
   if (params) {
