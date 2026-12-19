@@ -383,6 +383,27 @@ describe('Submissions API Integration Tests', () => {
       expect(response.body.message).toContain('Verifiers and admins cannot submit sources');
     });
 
+    it('should return 400 for invalid URL format', async () => {
+      const user = await createTestUser();
+      const authHeader = getAuthHeader(user);
+
+      const response = await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send({
+          url: 'not-a-valid-url',
+          title: 'Test Article',
+          publisher: 'Test Publisher',
+          country: 'Ghana',
+          category: 'secondary'
+        })
+        .expect(400);
+
+      expect(response.body.success).toBe(false);
+      // The validator middleware catches this before our controller
+      expect(response.body.message || response.body.errors).toBeDefined();
+    });
+
     it('should return 400 for missing required fields', async () => {
       const user = await createTestUser();
       const authHeader = getAuthHeader(user);
