@@ -2,6 +2,7 @@ import { DataTypes, Model } from 'sequelize';
 import { sequelize } from '../config/database.js';
 import User from './User.js';
 import { idField, jsonField, timestampFields, withIds } from './helpers.js';
+import { normalizeUrl } from '../utils/urlNormalizer.js';
 
 const trimmed = (field) => ({
   set(value) {
@@ -41,6 +42,13 @@ Submission.init({
     validate: {
       notNull: { msg: 'URL is required' },
       notEmpty: { msg: 'URL is required' }
+    }
+  },
+  normalizedUrl: {
+    type: DataTypes.STRING(2048),
+    allowNull: true, // Will be populated via beforeValidate hook
+    validate: {
+      notEmpty: { msg: 'Normalized URL cannot be empty' }
     }
   },
   title: {
@@ -155,8 +163,22 @@ Submission.init({
     { fields: ['country', 'status'] },
     { fields: ['submitter'] },
     { fields: ['category'] },
-    { fields: ['createdAt'] }
-  ]
+    { fields: ['createdAt'] },
+    { fields: ['normalizedUrl'] }
+  ],
+  hooks: {
+    beforeValidate: (submission) => {
+      // Auto-populate normalizedUrl when url changes
+      if (submission.url) {
+        try {
+          submission.normalizedUrl = normalizeUrl(submission.url);
+        } catch (error) {
+          // Let URL validation handle invalid URLs
+          submission.normalizedUrl = null;
+        }
+      }
+    }
+  }
 });
 
 Submission.belongsTo(User, { as: 'submitterUser', foreignKey: 'submitter', constraints: false });

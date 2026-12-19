@@ -210,6 +210,8 @@ export const submissionApi = {
     fileName?: string;
   }) => api.post('/submissions', data),
 
+  checkDuplicate: (url: string) => api.post('/submissions/check-duplicate', { url }),
+
   getAll: (params?: {
     country?: string;
     category?: string;

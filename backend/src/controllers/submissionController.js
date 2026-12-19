@@ -1,4 +1,4 @@
-import { fn, col, literal } from 'sequelize';
+import { fn, col, literal, Op } from 'sequelize';
 import { sequelize } from '../config/database.js';
 import Submission, { includeSubmitter, includeVerifier } from '../models/Submission.js';
 import User from '../models/User.js';
@@ -9,6 +9,7 @@ import { ErrorCodes } from '../utils/errorCodes.js';
 import { sendEmail } from '../services/emailService.js';
 import cacheService from '../services/cacheService.js';
 import { awardEarnedBadgesSafely } from '../services/gamificationService.js';
+import { normalizeUrl } from '../utils/urlNormalizer.js';
 
 
 
@@ -44,64 +45,116 @@ export const createSubmission = async (req, res, next) => {
 
     const { url, title, publisher, country, category, wikipediaArticle, fileType, fileName } = req.body;
 
-    const submission = await Submission.create({
-      url,
-      title,
-      publisher,
-      country,
-      category,
-      wikipediaArticle,
-      fileType: fileType || 'url',
-      fileName,
-      submitter: req.user.id
-    });
-
-    // Email is included so we can send the notification
-    const populatedSubmission = await Submission.findByPk(submission.id, {
-      include: [includeSubmitter(['username', 'country', 'email'])]
-    });
-
-    // --- EMAIL NOTIFICATION LOGIC START ---
+    // Normalize URL and handle errors
+    let normalizedInputUrl;
     try {
-      const submitterEmail = populatedSubmission.submitterUser.email;
-      const submitterName = populatedSubmission.submitterUser.username;
-      const countryDisplayName = getCountryDisplayName(country);
-
-      // Email A: Notify Submitter
-      const submitterHtml = `
-        <h3>Hello ${submitterName},</h3>
-        <p>Your submission for <strong>${title}</strong> has been received.</p>
-        <p>It is now pending review by a verifier for <strong>${countryDisplayName}</strong>.</p>
-        <p>Best,<br>WikiSourceVerifier Team</p>
-      `;
-
-      // Email B: Notify Verifier
-      const verifierEmail = getVerifierEmail(country);
-      const verifierHtml = `
-        <h3>New Submission Pending Review</h3>
-        <p>User <strong>${submitterName}</strong> submitted a new source for <strong>${countryDisplayName}</strong>.</p>
-        <p>Please log in to verify.</p>
-      `;
-
-      // Send both emails (allSettled so one failure doesn't stop the other)
-      await Promise.allSettled([
-        sendEmail(submitterEmail, "Submission Received", submitterHtml),
-        sendEmail(verifierEmail, `Action Required: New Submission for ${countryDisplayName}`, verifierHtml)
-      ]);
-    } catch (emailErr) {
-      // Log error but don't fail the request
-      console.error("Email notification failed:", emailErr);
+      normalizedInputUrl = normalizeUrl(url);
+    } catch (error) {
+      return next(new AppError('Invalid URL format', 400, ErrorCodes.INVALID_INPUT));
     }
-    // --- EMAIL NOTIFICATION LOGIC END ---
 
-    // Invalidate submission caches
-    await cacheService.invalidateSubmissions();
-    await cacheService.invalidateCountry(country);
+    // Use transaction to prevent race conditions between duplicate check and insert
+    const transaction = await sequelize.transaction();
 
-    res.status(201).json({
-      success: true,
-      submission: populatedSubmission
-    });
+    try {
+      // Check for duplicate URLs (normalized comparison)
+      // Only check against pending and approved submissions
+      // Lock the rows to prevent concurrent submissions of the same URL
+      const existingSubmission = await Submission.findOne({
+        where: {
+          normalizedUrl: normalizedInputUrl,
+          status: { [Op.in]: ['pending', 'approved'] }
+        },
+        include: [includeSubmitter(['username'])],
+        lock: transaction.LOCK.UPDATE,
+        transaction
+      });
+
+      if (existingSubmission) {
+        await transaction.rollback();
+        return res.status(409).json({
+          success: false,
+          message: 'This URL has already been submitted',
+          errorCode: ErrorCodes.DUPLICATE_SUBMISSION,
+          existingSubmission: {
+            id: existingSubmission.id,
+            title: existingSubmission.title,
+            status: existingSubmission.status,
+            url: existingSubmission.url,
+            submitter: existingSubmission.submitterUser?.username,
+            createdAt: existingSubmission.createdAt
+          }
+        });
+      }
+
+      // Create the submission within the transaction
+      const submission = await Submission.create({
+        url,
+        title,
+        publisher,
+        country,
+        category,
+        wikipediaArticle,
+        fileType: fileType || 'url',
+        fileName,
+        submitter: req.user.id
+      }, { transaction });
+
+      // Email is included so we can send the notification
+      const populatedSubmission = await Submission.findByPk(submission.id, {
+        include: [includeSubmitter(['username', 'country', 'email'])],
+        transaction
+      });
+
+      // Commit the transaction before sending emails/notifications
+      await transaction.commit();
+
+      // --- EMAIL NOTIFICATION LOGIC START ---
+      try {
+        const submitterEmail = populatedSubmission.submitterUser.email;
+        const submitterName = populatedSubmission.submitterUser.username;
+        const countryDisplayName = getCountryDisplayName(country);
+
+        // Email A: Notify Submitter
+        const submitterHtml = `
+          <h3>Hello ${submitterName},</h3>
+          <p>Your submission for <strong>${title}</strong> has been received.</p>
+          <p>It is now pending review by a verifier for <strong>${countryDisplayName}</strong>.</p>
+          <p>Best,<br>WikiSourceVerifier Team</p>
+        `;
+
+        // Email B: Notify Verifier
+        const verifierEmail = getVerifierEmail(country);
+        const verifierHtml = `
+          <h3>New Submission Pending Review</h3>
+          <p>User <strong>${submitterName}</strong> submitted a new source for <strong>${countryDisplayName}</strong>.</p>
+          <p>Please log in to verify.</p>
+        `;
+
+        // Send both emails (allSettled so one failure doesn't stop the other)
+        await Promise.allSettled([
+          sendEmail(submitterEmail, "Submission Received", submitterHtml),
+          sendEmail(verifierEmail, `Action Required: New Submission for ${countryDisplayName}`, verifierHtml)
+        ]);
+      } catch (emailErr) {
+        // Log error but don't fail the request
+        console.error("Email notification failed:", emailErr);
+      }
+      // --- EMAIL NOTIFICATION LOGIC END ---
+
+      // Invalidate submission caches
+      await cacheService.invalidateSubmissions();
+      await cacheService.invalidateCountry(country);
+
+      res.status(201).json({
+        success: true,
+        submission: populatedSubmission
+      });
+    } catch (transactionError) {
+      // Rollback transaction on any error
+      await transaction.rollback();
+      throw transactionError;
+    }
   } catch (error) {
     next(error);
   }
@@ -479,4 +532,56 @@ const getCountryDisplayName = (countryCode) => {
   };
 
   return countryNames[countryCode] || countryCode;
+};
+
+// @desc    Check if URL is already submitted
+// @route   POST /api/submissions/check-duplicate
+// @access  Private
+export const checkDuplicateUrl = async (req, res, next) => {
+  try {
+    const { url } = req.body;
+
+    if (!url) {
+      return next(new AppError('URL is required', 400, ErrorCodes.INVALID_INPUT));
+    }
+
+    let normalizedInputUrl;
+    try {
+      normalizedInputUrl = normalizeUrl(url);
+    } catch (error) {
+      return next(new AppError('Invalid URL format', 400, ErrorCodes.INVALID_INPUT));
+    }
+
+    // Check for duplicate URLs (normalized comparison)
+    // Only check against pending and approved submissions
+    const existingSubmission = await Submission.findOne({
+      where: {
+        normalizedUrl: normalizedInputUrl,
+        status: { [Op.in]: ['pending', 'approved'] }
+      },
+      include: [includeSubmitter(['username'])]
+    });
+
+    if (existingSubmission) {
+      return res.status(200).json({
+        success: true,
+        isDuplicate: true,
+        existingSubmission: {
+          id: existingSubmission.id,
+          title: existingSubmission.title,
+          status: existingSubmission.status,
+          url: existingSubmission.url,
+          submitter: existingSubmission.submitterUser?.username,
+          createdAt: existingSubmission.createdAt
+        }
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      isDuplicate: false
+    });
+  } catch (error) {
+    next(error);
+  }
 };
