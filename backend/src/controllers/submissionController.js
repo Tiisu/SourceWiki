@@ -9,6 +9,7 @@ import { ErrorCodes } from '../utils/errorCodes.js';
 import { sendEmail } from '../services/emailService.js';
 import cacheService from '../services/cacheService.js';
 import { awardEarnedBadgesSafely } from '../services/gamificationService.js';
+import { createSubmissionReviewNotification } from './notificationController.js';
 
 
 
@@ -338,6 +339,20 @@ export const verifySubmission = async (req, res, next) => {
     submission = await Submission.findByPk(submission.id, {
       include: [includeSubmitter(['username', 'country']), includeVerifier(['username', 'country'])]
     });
+
+    // Create notification for the contributor
+    try {
+      await createSubmissionReviewNotification(
+        submission.submitter,
+        submission.id,
+        status,
+        submission.title,
+        verifierNotes
+      );
+    } catch (notificationError) {
+      // Log error but don't fail the request
+      console.error('Failed to create notification:', notificationError);
+    }
 
     // Invalidate caches (always needed since verifier gets points and submission changes)
     await cacheService.invalidateSubmissions();

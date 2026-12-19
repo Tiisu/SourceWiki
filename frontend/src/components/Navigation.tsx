@@ -4,6 +4,7 @@ import { BookOpen, ChevronDown, Globe2, Menu } from "lucide-react";
 import { useAuth } from "../lib/auth-context";
 import { COUNTRIES } from "../lib/mock-data";
 import { ThemeToggle } from "./ThemeToggle";
+import { NotificationBell } from "./NotificationBell";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "./ui/sheet";
 import { SubmissionModal } from "./SubmissionModal";
@@ -44,6 +45,7 @@ export const Navigation: React.FC = () => {
             <DropdownMenuContent align="end" className="app-nav-country-menu">{COUNTRIES.map((country) => <DropdownMenuItem key={country.code} onClick={() => selectCountry(country.code)}><span className="app-nav-country-code">{country.code}</span>{country.name}</DropdownMenuItem>)}</DropdownMenuContent>
           </DropdownMenu>
           <span className="app-nav-theme"><ThemeToggle /></span>
+          {user && <NotificationBell />}
           {user ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild><button className="app-nav-login">My Account <ChevronDown size={12} /></button></DropdownMenuTrigger>
