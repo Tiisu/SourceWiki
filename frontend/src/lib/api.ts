@@ -336,4 +336,23 @@ export const countryApi = {
     api.post(`/countries/${countryCode}/remove-verifier`, { userId }),
 };
 
+// Notification API
+export const notificationApi = {
+  getAll: (params?: { page?: number; limit?: number; unreadOnly?: boolean }) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.limit) query.append('limit', String(params.limit));
+    if (params?.unreadOnly) query.append('unreadOnly', 'true');
+    return api.get(`/notifications?${query.toString()}`);
+  },
+
+  getUnreadCount: () => api.get('/notifications/unread/count'),
+
+  markAsRead: (id: string) => api.put(`/notifications/${id}/read`),
+
+  markAllAsRead: () => api.put('/notifications/read-all'),
+
+  delete: (id: string) => api.delete(`/notifications/${id}`),
+};
+
 export default api;

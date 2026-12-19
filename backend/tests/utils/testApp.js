@@ -12,6 +12,7 @@ import adminRoutes from '../../src/routes/adminRoutes.js';
 import countryRoutes from '../../src/routes/countryRoutes.js';
 import systemRoutes from '../../src/routes/systemRoutes.js';
 import reportsRoutes from '../../src/routes/reportsRoutes.js';
+import notificationRoutes from '../../src/routes/notificationRoutes.js';
 
 /**
  * Create a test Express app instance
@@ -65,6 +66,7 @@ export const createTestApp = () => {
   app.use('/api/countries', countryRoutes);
   app.use('/api/system', systemRoutes);
   app.use('/api/reports', reportsRoutes);
+  app.use('/api/notifications', notificationRoutes);
 
   // Welcome route
   app.get('/', (req, res) => {
