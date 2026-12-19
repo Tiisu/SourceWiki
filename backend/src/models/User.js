@@ -20,13 +20,14 @@ class User extends Model {
     return bcrypt.compare(candidatePassword, hash);
   }
 
-    getPublicProfile() {
+  getPublicProfile() {
     return {
       id: this.id,
       username: this.username,
       email: this.email,
       country: this.country,
       wikimediaUsername: this.wikimediaUsername,
+      hasPassword: Boolean(this.password),
       role: this.role,
       points: this.points,
       badges: this.badges,
