@@ -34,6 +34,7 @@ import {
   getReliabilityColor,
 } from "../lib/mock-data";
 import { FlagIcon } from "../components/FlagIcon";
+import { UserLink, submitterOf } from "../components/UserLink";
 import { submissionApi } from "../lib/api";
 import { toast } from "sonner";
 import {
@@ -556,6 +557,12 @@ export const PublicDirectory: React.FC = () => {
                   <span>Verified {submission.verifiedDate}</span>
                 </div>
 
+                {submitterOf(submission).username && (
+                  <div className="text-xs text-muted-foreground">
+                    Submitted by <UserLink {...submitterOf(submission)} className="font-medium" />
+                  </div>
+                )}
+
                 {submission.verifierNotes && (
                   <div className="bg-muted/50 p-2 rounded text-xs text-muted-foreground">
                     <p className="line-clamp-2">{submission.verifierNotes}</p>
@@ -590,6 +597,11 @@ export const PublicDirectory: React.FC = () => {
                             <span>{getCategoryIcon(submission.category)}</span>
                             <span className="truncate">{submission.title}</span>
                           </div>
+                          {submitterOf(submission).username && (
+                            <div className="text-xs text-muted-foreground">
+                              by <UserLink {...submitterOf(submission)} />
+                            </div>
+                          )}
                         </div>
                       </TableCell>
                       <TableCell>{submission.publisher}</TableCell>

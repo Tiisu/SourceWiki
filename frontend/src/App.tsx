@@ -14,6 +14,7 @@ import {
   AdminDashboard,
   PublicDirectory,
   UserProfile,
+  PublicUserProfile,
   CountryPage,
   NotFound,
 } from "./pages";
@@ -43,6 +44,7 @@ function AppContent() {
                 path="/country/:countryCode"
                 element={<CountryPage />}
               />
+              <Route path="/users/:id" element={<PublicUserProfile />} />
 
               {/* Protected Routes - Require Authentication */}
               <Route 

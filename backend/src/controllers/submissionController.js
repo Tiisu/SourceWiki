@@ -2,7 +2,7 @@ import { fn, col, literal } from 'sequelize';
 import { sequelize } from '../config/database.js';
 import Submission, { includeSubmitter, includeVerifier } from '../models/Submission.js';
 import User from '../models/User.js';
-import { paginate, searchAny } from '../models/helpers.js';
+import { isUuid, paginate, searchAny } from '../models/helpers.js';
 import { countWhen } from '../models/queries.js';
 import AppError from '../utils/AppError.js';
 import { ErrorCodes } from '../utils/errorCodes.js';
@@ -101,11 +101,13 @@ export const createSubmission = async (req, res, next) => {
 // @access  Public
 export const getSubmissions = async (req, res, next) => {
   try {
-    const { country, category, status, search } = req.query;
+    const { country, category, status, search, submitter } = req.query;
     const { page, limit, offset } = paginate(req.query);
 
     const where = {};
     if (country) where.country = country;
+    // A malformed id can't match anyone: return no results instead of a database error
+    if (submitter) where.submitter = isUuid(submitter) ? submitter : null;
     if (category) where.category = category;
     if (status) where.status = status;
     if (search) Object.assign(where, searchAny(['title', 'publisher'], search));
@@ -132,7 +134,7 @@ export const getSubmission = async (req, res, next) => {
   try {
     const submission = await Submission.findByPk(req.params.id, {
       include: [
-        includeSubmitter(['username', 'email', 'country', 'role', 'points', 'badges']),
+        includeSubmitter(['username', 'country', 'role', 'points', 'badges']),
         includeVerifier(['username', 'country', 'role'])
       ]
     });

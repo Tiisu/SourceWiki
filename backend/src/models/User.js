@@ -35,6 +35,19 @@ class User extends Model {
     };
   }
 
+  // What anyone may see about a user: no email, linked Wikimedia account or account status
+  getPublicView() {
+    return {
+      id: this.id,
+      username: this.username,
+      country: this.country,
+      role: this.role,
+      points: this.points,
+      badges: this.badges,
+      joinDate: this.createdAt
+    };
+  }
+
   toJSON() {
     const values = { ...this.get() };
     delete values.password;
