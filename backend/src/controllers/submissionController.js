@@ -250,6 +250,13 @@ export const deleteSubmission = async (req, res, next) => {
       return next(new AppError('Not authorized to delete this submission', 403, ErrorCodes.UNAUTHORIZED_ACCESS));
     }
 
+    // Contributors can only delete submissions that haven't been reviewed yet;
+    // otherwise they could delete an approved one and keep its points.
+    // Admins can delete any submission.
+    if (submission.status !== 'pending' && req.user.role !== 'admin') {
+      return next(new AppError('Only pending submissions can be deleted', 400, ErrorCodes.SUBMISSION_LOCKED));
+    }
+
     await submission.destroy();
 
     // Invalidate caches

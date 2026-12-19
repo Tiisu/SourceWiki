@@ -9,6 +9,7 @@ import {
   seedTestData
 } from '../utils/testHelpers.js';
 import Submission from '../../src/models/Submission.js';
+import { ErrorCodes } from '../../src/utils/errorCodes.js';
 
 describe('Submissions API Integration Tests', () => {
   let app;
@@ -507,6 +508,9 @@ describe('Submissions API Integration Tests', () => {
   });
 
   describe('DELETE /api/submissions/:id', () => {
+    // Approved submissions must have a credibility rating
+    const reviewed = (status) => (status === 'approved' ? { status, credibility: 'credible' } : { status });
+
     it('should delete submission when user is the submitter', async () => {
       const user = await createTestUser();
       const authHeader = getAuthHeader(user);
@@ -536,6 +540,46 @@ describe('Submissions API Integration Tests', () => {
         .expect(403);
 
       expect(response.body.success).toBe(false);
+    });
+
+    it.each(['approved', 'rejected'])('should not let the submitter delete a %s submission', async (status) => {
+      const user = await createTestUser();
+      const submission = await createTestSubmission(reviewed(status), user);
+
+      const response = await request(app)
+        .delete(`/api/submissions/${submission._id}`)
+        .set('Authorization', getAuthHeader(user))
+        .expect(400);
+
+      expect(response.body.success).toBe(false);
+      expect(response.body.errorCode).toBe(ErrorCodes.SUBMISSION_LOCKED);
+      expect(await Submission.findByPk(submission._id)).not.toBeNull();
+    });
+
+    it.each(['pending', 'approved', 'rejected'])('should let an admin delete a %s submission', async (status) => {
+      const owner = await createTestUser();
+      const admin = await createTestAdmin();
+      const submission = await createTestSubmission(reviewed(status), owner);
+
+      await request(app)
+        .delete(`/api/submissions/${submission._id}`)
+        .set('Authorization', getAuthHeader(admin))
+        .expect(200);
+
+      expect(await Submission.findByPk(submission._id)).toBeNull();
+    });
+
+    it('should not let a verifier delete someone else\'s submission', async () => {
+      const owner = await createTestUser();
+      const verifier = await createTestVerifier();
+      const submission = await createTestSubmission({ status: 'pending' }, owner);
+
+      await request(app)
+        .delete(`/api/submissions/${submission._id}`)
+        .set('Authorization', getAuthHeader(verifier))
+        .expect(403);
+
+      expect(await Submission.findByPk(submission._id)).not.toBeNull();
     });
   });
 
