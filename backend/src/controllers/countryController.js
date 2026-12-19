@@ -4,6 +4,7 @@ import CountryStats from '../models/CountryStats.js';
 import { paginate, searchAny } from '../models/helpers.js';
 import AppError from '../utils/AppError.js';
 import { ErrorCodes } from '../utils/errorCodes.js';
+import cacheService from '../services/cacheService.js';
 
 const SORT_OPTIONS = {
   name: [['countryName', 'ASC']],
@@ -16,7 +17,7 @@ const notFound = (next) => next(new AppError('Country not found', 404, ErrorCode
 
 /**
  * JSON for countries with `userId` inside the given array fields replaced by
- * { _id, id, username, email }, like Mongoose `.populate('verifiers.userId')`.
+ * { _id, id, username }, like Mongoose `.populate('verifiers.userId')`.
  * Unknown users become null, as populate did.
  */
 const withPopulatedUsers = async (countries, fields) => {
@@ -30,8 +31,9 @@ const withPopulatedUsers = async (countries, fields) => {
     }
   }
 
+  // These responses are public, so only include public user fields (never email)
   const users = ids.size
-    ? await User.findAll({ where: { id: [...ids] }, attributes: ['id', 'username', 'email'] })
+    ? await User.findAll({ where: { id: [...ids] }, attributes: ['id', 'username'] })
     : [];
   const byId = new Map(users.map((user) => [String(user.id), user.toJSON()]));
 
@@ -93,6 +95,7 @@ class CountryController {
       }
 
       const country = await CountryStats.create({ countryCode, countryName });
+      await cacheService.invalidateCountry(country.countryCode);
 
       res.status(201).json({
         message: 'Country created successfully',
@@ -242,6 +245,8 @@ class CountryController {
 
       await country.save();
       await country.updateStats();
+      await cacheService.invalidateCountry(countryCode);
+      await cacheService.invalidateUsers();
 
       res.json({
         message: 'Verifier assigned successfully',
@@ -266,6 +271,7 @@ class CountryController {
 
       await country.save();
       await country.updateStats();
+      await cacheService.invalidateCountry(country.countryCode);
 
       res.json({
         message: 'Verifier removed successfully',

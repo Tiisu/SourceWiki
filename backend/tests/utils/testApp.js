@@ -90,3 +90,5 @@ export const createTestApp = () => {
   return app;
 };
 
+// Export a default test app instance for convenience
+export const app = createTestApp();

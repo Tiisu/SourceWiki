@@ -530,3 +530,7 @@
   .sw-footer-reference .sw-footer-about > p, .sw-footer-reference .sw-footer-col a, .sw-footer-reference .sw-footer-col button { font-size: 10px; }
   .sw-footer-reference .sw-footer-bottom { font-size: 9px; }
 }
+
+/* Leaderboard names link to public profiles */
+.sw-leader-name b a { color: inherit; text-decoration: none; }
+.sw-leader-name b a:hover { text-decoration: underline; }

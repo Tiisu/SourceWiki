@@ -34,6 +34,7 @@ import {
   getReliabilityColor,
 } from "../lib/mock-data";
 import { FlagIcon } from "../components/FlagIcon";
+import { UserLink, submitterOf } from "../components/UserLink";
 import { submissionApi } from "../lib/api";
 import { toast } from "sonner";
 import {
@@ -65,12 +66,10 @@ interface Submission {
   verifier?: any;
   wikipediaArticle?: string;
   verifierNotes?: string;
-  verifiedAt?: string;
-  verifiedDate?: string;
+  verifiedAt?: string | null;
   fileType?: string;
   fileName?: string;
-  mediaType?: string;
-  reliability?: string;
+  credibility?: 'credible' | 'unreliable' | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -88,6 +87,20 @@ import {
   TooltipTrigger,
 } from "../components/ui/tooltip";
 
+const formatVerifiedDate = (date: string) =>
+  new Date(date).toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+
+// Only reviewed sources have a credibility rating; pending ones show as not rated
+const credibilityIcon = (credibility?: string | null) =>
+  credibility === "credible" ? "✅" : credibility === "unreliable" ? "❌" : "⏳";
+
+const credibilityLabel = (credibility?: string | null) =>
+  credibility === "credible" ? "Credible" : credibility === "unreliable" ? "Unreliable" : "Not rated";
+
 export const PublicDirectory: React.FC = () => {
   const [searchParams] = useSearchParams();
   const [submissions, setSubmissions] = useState<Submission[]>([]);
@@ -102,10 +115,28 @@ export const PublicDirectory: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [totalResults, setTotalResults] = useState(0);
+  const [credibleTotal, setCredibleTotal] = useState(0);
 
+  // Filtering, sorting and paging all happen in the API, so they apply to every
+  // matching source rather than only the page on screen
   useEffect(() => {
-    loadSubmissions();
-  }, [filterCountry, filterCategory, filterStatus, searchQuery, page]);
+    // Ignore the answer to a request that a newer one has replaced
+    let active = true;
+    loadSubmissions(() => active);
+    return () => {
+      active = false;
+    };
+  }, [
+    filterCountry,
+    filterCategory,
+    filterStatus,
+    filterReliability,
+    filterMediaType,
+    searchQuery,
+    sortBy,
+    page,
+  ]);
 
   useEffect(() => {
     setPage(1);
@@ -118,104 +149,69 @@ export const PublicDirectory: React.FC = () => {
     sortBy,
   ]);
 
-  const loadSubmissions = async () => {
+  const loadSubmissions = async (isActive: () => boolean) => {
     setLoading(true);
     try {
-      const response = await submissionApi.getAll({
+      const filters = {
         country: filterCountry !== "all" ? filterCountry : undefined,
         category: filterCategory !== "all" ? filterCategory : undefined,
         status: filterStatus !== "all" ? filterStatus : undefined,
+        fileType:
+          filterMediaType !== "all" ? (filterMediaType as "url" | "pdf") : undefined,
         search: searchQuery || undefined,
-        page,
-        limit: 20,
-      });
+      };
+      const credibility =
+        filterReliability !== "all"
+          ? (filterReliability as "credible" | "unreliable")
+          : undefined;
 
+      // The Credible count covers every matching source, not only this page.
+      // With no reliability filter, ask the API how many of them are credible
+      const [response, credibleResponse] = await Promise.all([
+        submissionApi.getAll({
+          ...filters,
+          credibility,
+          sort: sortBy as "date-desc" | "date-asc" | "title-asc" | "title-desc",
+          page,
+          limit: 20,
+        }),
+        credibility
+          ? null
+          : submissionApi.getAll({ ...filters, credibility: "credible", page: 1, limit: 1 }),
+      ]);
+
+      if (!isActive()) return;
       if (response.success) {
         setSubmissions(response.submissions);
         setTotalPages(response.pages);
+        setTotalResults(response.total);
+        setCredibleTotal(
+          credibility === "credible"
+            ? response.total
+            : credibility === "unreliable"
+              ? 0
+              : (credibleResponse?.total ?? 0)
+        );
       }
     } catch (error) {
-      toast.error("Failed to load submissions");
+      if (isActive()) toast.error("Failed to load submissions");
     } finally {
-      setLoading(false);
+      if (isActive()) setLoading(false);
     }
   };
 
-  const filteredAndSortedSubmissions = useMemo(() => {
-    let filtered = [...submissions];
-
-    // Search filter
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      filtered = filtered.filter(
-        (s) =>
-          s.title.toLowerCase().includes(query) ||
-          s.publisher.toLowerCase().includes(query) ||
-          s.url.toLowerCase().includes(query)
-      );
-    }
-
-    // Country filter
-    if (filterCountry !== "all") {
-      filtered = filtered.filter((s) => s.country === filterCountry);
-    }
-
-    // Category filter
-    if (filterCategory !== "all") {
-      filtered = filtered.filter((s) => s.category === filterCategory);
-    }
-
-    // Status filter (already applied in API call, but keep for client-side filtering)
-    if (filterStatus !== "all") {
-      filtered = filtered.filter((s) => s.status === filterStatus);
-    }
-
-    // Media type filter
-    if (filterMediaType !== "all") {
-      filtered = filtered.filter((s) => s.mediaType === filterMediaType);
-    }
-
-    // Sorting
-    filtered.sort((a, b) => {
-      switch (sortBy) {
-        case "date-desc":
-          return (b.verifiedDate || "").localeCompare(a.verifiedDate || "");
-        case "date-asc":
-          return (a.verifiedDate || "").localeCompare(b.verifiedDate || "");
-        case "title-asc":
-          return a.title.localeCompare(b.title);
-        case "title-desc":
-          return b.title.localeCompare(a.title);
-        default:
-          return 0;
-      }
-    });
-
-    return filtered;
-  }, [
-    submissions,
-    searchQuery,
-    filterCountry,
-    filterCategory,
-    filterReliability,
-    filterMediaType,
-    sortBy,
-  ]);
-
   const stats = useMemo(() => {
-    const total = filteredAndSortedSubmissions.length;
-    const credible = filteredAndSortedSubmissions.filter(
-      (s) => s.reliability === "credible"
-    ).length;
+    const total = totalResults;
+    const credible = credibleTotal;
     const countries = new Set(
-      filteredAndSortedSubmissions.map((s) => s.country)
+      submissions.map((s) => s.country)
     ).size;
-    const primary = filteredAndSortedSubmissions.filter(
+    const primary = submissions.filter(
       (s) => s.category === "primary"
     ).length;
 
     return { total, credible, countries, primary };
-  }, [filteredAndSortedSubmissions]);
+  }, [submissions, totalResults, credibleTotal]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-12">
@@ -412,8 +408,7 @@ export const PublicDirectory: React.FC = () => {
           {/* View Toggle */}
           <div className="flex items-center justify-between">
             <div className="text-sm text-muted-foreground">
-              Showing {filteredAndSortedSubmissions.length} of{" "}
-              {submissions.length} sources
+              Showing {submissions.length} of {totalResults} sources
             </div>
             <div className="flex space-x-2">
               <Button
@@ -436,7 +431,7 @@ export const PublicDirectory: React.FC = () => {
       </Card>
 
       {/* Results */}
-      {filteredAndSortedSubmissions.length === 0 ? (
+      {submissions.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <Search className="h-12 w-12 text-muted-foreground mb-4" />
@@ -448,7 +443,7 @@ export const PublicDirectory: React.FC = () => {
         </Card>
       ) : viewMode === "grid" ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredAndSortedSubmissions.map((submission) => (
+          {submissions.map((submission) => (
             <Card
               key={submission.id}
               className="hover:shadow-lg transition-shadow"
@@ -462,16 +457,18 @@ export const PublicDirectory: React.FC = () => {
                     <TooltipTrigger asChild>
                       <Badge
                         variant="outline"
-                        className={getReliabilityColor(submission.reliability)}
+                        className={getReliabilityColor(submission.credibility ?? undefined)}
                       >
-                        {submission.reliability === "credible" ? "✅" : "❌"}
+                        {credibilityIcon(submission.credibility)}
                       </Badge>
                     </TooltipTrigger>
                     <TooltipContent>
                       <p className="max-w-xs text-sm">
-                        {submission.reliability === "credible"
+                        {submission.credibility === "credible"
                           ? "Verified as a reliable source according to Wikipedia guidelines."
-                          : "Reviewed and marked as unreliable by verifiers."}
+                          : submission.credibility === "unreliable"
+                            ? "Reviewed and marked as unreliable by verifiers."
+                            : "Not rated yet: this source hasn't been reviewed."}
                       </p>
                     </TooltipContent>
                   </Tooltip>
@@ -519,7 +516,7 @@ export const PublicDirectory: React.FC = () => {
                   </Tooltip>
 
                   <Badge variant="outline">
-                    {submission.mediaType === "pdf" ? "📄" : "🔗"}
+                    {submission.fileType === "pdf" ? "📄" : "🔗"}
                   </Badge>
                 </div>
 
@@ -553,8 +550,18 @@ export const PublicDirectory: React.FC = () => {
 
                 <div className="flex items-center space-x-2 text-xs text-muted-foreground pt-2 border-t">
                   <Calendar className="h-3 w-3" />
-                  <span>Verified {submission.verifiedDate}</span>
+                  <span>
+                    {submission.verifiedAt
+                      ? `Verified ${formatVerifiedDate(submission.verifiedAt)}`
+                      : "Not verified yet"}
+                  </span>
                 </div>
+
+                {submitterOf(submission).username && (
+                  <div className="text-xs text-muted-foreground">
+                    Submitted by <UserLink {...submitterOf(submission)} className="font-medium" />
+                  </div>
+                )}
 
                 {submission.verifierNotes && (
                   <div className="bg-muted/50 p-2 rounded text-xs text-muted-foreground">
@@ -582,7 +589,7 @@ export const PublicDirectory: React.FC = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredAndSortedSubmissions.map((submission) => (
+                  {submissions.map((submission) => (
                     <TableRow key={submission.id}>
                       <TableCell>
                         <div className="max-w-xs">
@@ -590,6 +597,11 @@ export const PublicDirectory: React.FC = () => {
                             <span>{getCategoryIcon(submission.category)}</span>
                             <span className="truncate">{submission.title}</span>
                           </div>
+                          {submitterOf(submission).username && (
+                            <div className="text-xs text-muted-foreground">
+                              by <UserLink {...submitterOf(submission)} />
+                            </div>
+                          )}
                         </div>
                       </TableCell>
                       <TableCell>{submission.publisher}</TableCell>
@@ -611,16 +623,17 @@ export const PublicDirectory: React.FC = () => {
                         <Badge
                           variant="outline"
                           className={getReliabilityColor(
-                            submission.reliability
+                            submission.credibility ?? undefined
                           )}
                         >
-                          {submission.reliability === "credible"
-                            ? "✅ Credible"
-                            : "❌ Unreliable"}
+                          {credibilityIcon(submission.credibility)}{" "}
+                          {credibilityLabel(submission.credibility)}
                         </Badge>
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-sm">
-                        {submission.verifiedDate}
+                        {submission.verifiedAt
+                          ? formatVerifiedDate(submission.verifiedAt)
+                          : "—"}
                       </TableCell>
                       <TableCell>
                         <Button

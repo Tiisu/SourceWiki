@@ -57,6 +57,10 @@ export const searchAny = (columns, term) => {
 };
 
 /** Parse page/limit query params into { page, limit, offset }. */
+// Ids are UUIDs. Checking first avoids a database error (PostgreSQL) on malformed ids.
+export const isUuid = (value) =>
+  typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+
 export const paginate = (query, defaultLimit = 20) => {
   const page = Math.max(parseInt(query.page, 10) || 1, 1);
   const limit = Math.max(parseInt(query.limit, 10) || defaultLimit, 1);

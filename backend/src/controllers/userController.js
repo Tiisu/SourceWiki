@@ -1,6 +1,6 @@
 import User from '../models/User.js';
 import Submission from '../models/Submission.js';
-import { paginate, searchAny } from '../models/helpers.js';
+import { isUuid, paginate, searchAny } from '../models/helpers.js';
 import { STATUS_COUNT_ATTRIBUTES, toStatusCounts } from '../models/queries.js';
 import AppError from '../utils/AppError.js';
 import { ErrorCodes } from '../utils/errorCodes.js';
@@ -14,9 +14,12 @@ const notFound = (next) => next(new AppError('User not found', 404, ErrorCodes.R
 // @access  Public
 export const getUserProfile = async (req, res, next) => {
   try {
+    if (!isUuid(req.params.id)) return notFound(next);
+
     const user = await User.findByPk(req.params.id);
 
-    if (!user) return notFound(next);
+    // Deactivated accounts are hidden from the public, as on the leaderboard
+    if (!user || !user.isActive) return notFound(next);
 
     // Get user's submission stats
     const [row] = await Submission.findAll({
@@ -27,7 +30,8 @@ export const getUserProfile = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      user: user.getPublicProfile(),
+      // This route is public, so never include the email
+      user: user.getPublicView(),
       stats: toStatusCounts(row)
     });
   } catch (error) {

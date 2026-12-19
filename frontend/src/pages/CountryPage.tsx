@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { COUNTRIES, getCountryName, getSubmissions, getCategoryIcon, getReliabilityColor, getStatusColor } from '../lib/mock-data';
 import { FlagIcon } from '../components/FlagIcon';
+import { UserLink, submitterOf } from '../components/UserLink';
 import { fetchWikidataCountryMetadata, WikidataCountryMetadata } from '../lib/wikidata-service';
 import { submissionApi } from '../lib/api';
 
@@ -322,7 +323,7 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
                   <CardContent>
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-4 text-sm text-gray-600">
-                        <span>By {submission.submitterName}</span>
+                        {submitterOf(submission).username && <span>By <UserLink {...submitterOf(submission)} /></span>}
                         <Badge variant="outline">{submission.category}</Badge>
                       </div>
                       <a
@@ -380,7 +381,7 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
                   <CardContent>
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-4 text-sm text-gray-600">
-                        <span>By {submission.submitterName}</span>
+                        {submitterOf(submission).username && <span>By <UserLink {...submitterOf(submission)} /></span>}
                         <Badge variant="outline">{submission.category}</Badge>
                       </div>
                       <a
@@ -436,7 +437,7 @@ export const CountryPage: React.FC<CountryPageProps> = () => {
                   <CardContent>
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-4 text-sm text-gray-600">
-                        <span>By {submission.submitterName}</span>
+                        {submitterOf(submission).username && <span>By <UserLink {...submitterOf(submission)} /></span>}
                         <Badge variant="outline">{submission.category}</Badge>
                       </div>
                       <a

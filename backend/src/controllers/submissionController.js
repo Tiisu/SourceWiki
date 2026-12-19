@@ -2,7 +2,7 @@ import { fn, col, literal } from 'sequelize';
 import { sequelize } from '../config/database.js';
 import Submission, { includeSubmitter, includeVerifier } from '../models/Submission.js';
 import User from '../models/User.js';
-import { paginate, searchAny } from '../models/helpers.js';
+import { isUuid, paginate, searchAny } from '../models/helpers.js';
 import { countWhen } from '../models/queries.js';
 import AppError from '../utils/AppError.js';
 import { ErrorCodes } from '../utils/errorCodes.js';
@@ -12,6 +12,16 @@ import { awardEarnedBadgesSafely } from '../services/gamificationService.js';
 import { createNotificationsForVerifiers } from './notificationController.js';
 
 
+
+// Sort orders for the public list (?sort=). The date is when the source was
+// verified, falling back to when it was submitted for unreviewed ones. The id
+// comes last so rows with the same value keep a stable order across pages.
+const SUBMISSION_SORTS = {
+  'date-desc': [['verifiedAt', 'DESC'], ['createdAt', 'DESC'], ['id', 'ASC']],
+  'date-asc': [['verifiedAt', 'ASC'], ['createdAt', 'ASC'], ['id', 'ASC']],
+  'title-asc': [[fn('lower', col('Submission.title')), 'ASC'], ['id', 'ASC']],
+  'title-desc': [[fn('lower', col('Submission.title')), 'DESC'], ['id', 'ASC']]
+};
 
 const listResponse = (res, { rows, count }, page, limit) =>
   res.status(200).json({
@@ -56,12 +66,13 @@ export const createSubmission = async (req, res, next) => {
     try {
       const submitterEmail = populatedSubmission.submitterUser.email;
       const submitterName = populatedSubmission.submitterUser.username;
+      const countryDisplayName = getCountryDisplayName(country);
 
       // Email A: Notify Submitter
       const submitterHtml = `
         <h3>Hello ${submitterName},</h3>
         <p>Your submission for <strong>${title}</strong> has been received.</p>
-        <p>It is now pending review by a verifier for <strong>${country}</strong>.</p>
+        <p>It is now pending review by a verifier for <strong>${countryDisplayName}</strong>.</p>
         <p>Best,<br>WikiSourceVerifier Team</p>
       `;
 
@@ -69,14 +80,14 @@ export const createSubmission = async (req, res, next) => {
       const verifierEmail = getVerifierEmail(country);
       const verifierHtml = `
         <h3>New Submission Pending Review</h3>
-        <p>User <strong>${submitterName}</strong> submitted a new source for <strong>${country}</strong>.</p>
+        <p>User <strong>${submitterName}</strong> submitted a new source for <strong>${countryDisplayName}</strong>.</p>
         <p>Please log in to verify.</p>
       `;
 
       // Send both emails (allSettled so one failure doesn't stop the other)
       await Promise.allSettled([
         sendEmail(submitterEmail, "Submission Received", submitterHtml),
-        sendEmail(verifierEmail, `Action Required: New Submission for ${country}`, verifierHtml)
+        sendEmail(verifierEmail, `Action Required: New Submission for ${countryDisplayName}`, verifierHtml)
       ]);
     } catch (emailErr) {
       // Log error but don't fail the request
@@ -116,19 +127,24 @@ export const createSubmission = async (req, res, next) => {
 // @access  Public
 export const getSubmissions = async (req, res, next) => {
   try {
-    const { country, category, status, search } = req.query;
+    const { country, category, status, search, submitter, credibility, fileType, sort } = req.query;
     const { page, limit, offset } = paginate(req.query);
 
     const where = {};
     if (country) where.country = country;
+    // A malformed id can't match anyone: return no results instead of a database error
+    if (submitter) where.submitter = isUuid(submitter) ? submitter : null;
     if (category) where.category = category;
     if (status) where.status = status;
+    if (credibility) where.credibility = credibility;
+    if (fileType) where.fileType = fileType;
     if (search) Object.assign(where, searchAny(['title', 'publisher'], search));
 
     const result = await Submission.findAndCountAll({
       where,
       include: [includeSubmitter(['username', 'country']), includeVerifier(['username', 'country'])],
-      order: [['createdAt', 'DESC']],
+      // Newest submissions first unless a sort is asked for
+      order: SUBMISSION_SORTS[sort] ?? [['createdAt', 'DESC']],
       offset,
       limit,
       distinct: true
@@ -147,7 +163,7 @@ export const getSubmission = async (req, res, next) => {
   try {
     const submission = await Submission.findByPk(req.params.id, {
       include: [
-        includeSubmitter(['username', 'email', 'country', 'role', 'points', 'badges']),
+        includeSubmitter(['username', 'country', 'role', 'points', 'badges']),
         includeVerifier(['username', 'country', 'role'])
       ]
     });
@@ -247,6 +263,13 @@ export const deleteSubmission = async (req, res, next) => {
     // Check if user is the submitter or admin
     if (String(submission.submitter) !== String(req.user.id) && req.user.role !== 'admin') {
       return next(new AppError('Not authorized to delete this submission', 403, ErrorCodes.UNAUTHORIZED_ACCESS));
+    }
+
+    // Contributors can only delete submissions that haven't been reviewed yet;
+    // otherwise they could delete an approved one and keep its points.
+    // Admins can delete any submission.
+    if (submission.status !== 'pending' && req.user.role !== 'admin') {
+      return next(new AppError('Only pending submissions can be deleted', 400, ErrorCodes.SUBMISSION_LOCKED));
     }
 
     await submission.destroy();
@@ -420,13 +443,55 @@ export const getSubmissionStats = async (req, res, next) => {
   }
 };
 
-// Helper: Get Verifier Email based on Country
-const getVerifierEmail = (country) => {
+// Helper: Get Verifier Email based on Country Code
+const getVerifierEmail = (countryCode) => {
   const verifiers = {
-    'Ghana': process.env.GHANA_VERIFIER_EMAIL,
-    'Nigeria': process.env.NIGERIA_VERIFIER_EMAIL,
+    'GH': process.env.GHANA_VERIFIER_EMAIL,
+    'NG': process.env.NIGERIA_VERIFIER_EMAIL,
+    'KE': process.env.KENYA_VERIFIER_EMAIL,
+    'ZA': process.env.SOUTH_AFRICA_VERIFIER_EMAIL,
+    'EG': process.env.EGYPT_VERIFIER_EMAIL,
+    'ET': process.env.ETHIOPIA_VERIFIER_EMAIL,
   };
 
   // Return specific verifier or fallback to Admin Email (or a default)
-  return verifiers[country] || process.env.ADMIN_EMAIL || 'admin@wikisourceverifier.org';
+  return verifiers[countryCode] || process.env.ADMIN_EMAIL || 'admin@wikisourceverifier.org';
+};
+
+// Helper: Resolve country code to display name for emails
+const getCountryDisplayName = (countryCode) => {
+  const countryNames = {
+    // African Countries
+    'GH': 'Ghana',
+    'NG': 'Nigeria',
+    'KE': 'Kenya',
+    'ZA': 'South Africa',
+    'EG': 'Egypt',
+    'ET': 'Ethiopia',
+    'MA': 'Morocco',
+    'TN': 'Tunisia',
+    'UG': 'Uganda',
+    'TZ': 'Tanzania',
+    'RW': 'Rwanda',
+    'MZ': 'Mozambique',
+    'MG': 'Madagascar',
+    
+    // Other Countries
+    'US': 'United States',
+    'GB': 'United Kingdom',
+    'CA': 'Canada',
+    'AU': 'Australia',
+    'DE': 'Germany',
+    'FR': 'France',
+    'ES': 'Spain',
+    'IT': 'Italy',
+    'JP': 'Japan',
+    'IN': 'India',
+    'BR': 'Brazil',
+    'MX': 'Mexico',
+    'KR': 'South Korea',
+    'CN': 'China'
+  };
+
+  return countryNames[countryCode] || countryCode;
 };
