@@ -8,24 +8,43 @@ import { COUNTRIES } from '../lib/mock-data';
 import { FlagIcon } from './FlagIcon';
 import { submissionApi } from '../lib/api';
 import { toast } from 'sonner';
-import { Upload, Link2, FileText, CheckCircle, AlertCircle } from 'lucide-react';
+import { Upload, Link2, FileText, CheckCircle, AlertCircle, Save } from 'lucide-react';
 import { Alert, AlertDescription } from './ui/alert';
 import { useAuth } from '../lib/auth-context';
 
+type Category = 'primary' | 'secondary' | 'unreliable';
+
+/** A pending submission being edited: the fields the form shows */
+export interface EditableSubmission {
+  id: string;
+  url: string;
+  title: string;
+  publisher: string;
+  country: string;
+  category: Category;
+  wikipediaArticle?: string | null;
+  fileType?: 'url' | 'pdf';
+  fileName?: string | null;
+}
+
 interface SubmissionFormContentProps {
-  onSuccess?: () => void;
+  /** Edit this pending submission instead of creating a new one */
+  submission?: EditableSubmission;
+  /** Called with the saved submission when editing */
+  onSuccess?: (submission?: EditableSubmission) => void;
   onCancel?: () => void;
 }
 
-export const SubmissionFormContent: React.FC<SubmissionFormContentProps> = ({ onSuccess, onCancel }) => {
-  const [submissionType, setSubmissionType] = useState<'url' | 'pdf'>('url');
-  const [url, setUrl] = useState('');
-  const [title, setTitle] = useState('');
-  const [publisher, setPublisher] = useState('');
-  const [country, setCountry] = useState('');
-  const [category, setCategory] = useState<'primary' | 'secondary' | 'unreliable'>('secondary');
-  const [wikipediaArticle, setWikipediaArticle] = useState('');
-  const [fileName, setFileName] = useState('');
+export const SubmissionFormContent: React.FC<SubmissionFormContentProps> = ({ submission, onSuccess, onCancel }) => {
+  const isEditing = Boolean(submission);
+  const [submissionType, setSubmissionType] = useState<'url' | 'pdf'>(submission?.fileType ?? 'url');
+  const [url, setUrl] = useState(submission?.url ?? '');
+  const [title, setTitle] = useState(submission?.title ?? '');
+  const [publisher, setPublisher] = useState(submission?.publisher ?? '');
+  const [country, setCountry] = useState(submission?.country ?? '');
+  const [category, setCategory] = useState<Category>(submission?.category ?? 'secondary');
+  const [wikipediaArticle, setWikipediaArticle] = useState(submission?.wikipediaArticle ?? '');
+  const [fileName, setFileName] = useState(submission?.fileName ?? '');
   const [loading, setLoading] = useState(false);
 
   const resetForm = () => {
@@ -63,8 +82,53 @@ export const SubmissionFormContent: React.FC<SubmissionFormContentProps> = ({ on
     }
   };
 
+  // Only these fields can change once submitted: the API keeps the source and
+  // country fixed so the duplicate check and the country's verifiers still apply
+  const handleUpdate = async () => {
+    if (!submission) return;
+
+    if (!title.trim() || !publisher.trim()) {
+      toast.error('Please fill in all required fields');
+      return;
+    }
+
+    if (wikipediaArticle.trim() && !validateUrl(wikipediaArticle.trim())) {
+      toast.error('Please enter a valid Wikipedia article URL');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const response = await submissionApi.update(submission.id, {
+        title: title.trim(),
+        publisher: publisher.trim(),
+        category,
+        wikipediaArticle: wikipediaArticle.trim() || null,
+      });
+
+      if (response.success) {
+        toast.success('Submission updated');
+        onSuccess?.(response.submission);
+      } else {
+        toast.error(response.message || 'Could not save your changes. Please try again.');
+      }
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : 'Could not save your changes. Please try again.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (isEditing) {
+      await handleUpdate();
+      return;
+    }
 
     // Validation
     if (submissionType === 'url' && !validateUrl(url)) {
@@ -125,6 +189,23 @@ export const SubmissionFormContent: React.FC<SubmissionFormContentProps> = ({ on
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5 pb-2">
+      {isEditing ? (
+        <div className="space-y-2">
+          <Label>{submissionType === 'pdf' ? 'PDF File' : 'Source URL'}</Label>
+          <div className="flex items-center gap-2 rounded-md border bg-muted px-3 py-2 text-sm break-all">
+            {submissionType === 'pdf' ? (
+              <FileText className="h-4 w-4 flex-shrink-0" />
+            ) : (
+              <Link2 className="h-4 w-4 flex-shrink-0" />
+            )}
+            <span>{submissionType === 'pdf' ? fileName || url : url}</span>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            The source and country can't be changed. To change them, delete this submission and submit it again.
+          </p>
+        </div>
+      ) : (
+      <>
       {/* Submission Type */}
       <div className="space-y-2">
         <Label>Submission Type *</Label>
@@ -187,6 +268,9 @@ export const SubmissionFormContent: React.FC<SubmissionFormContentProps> = ({ on
         </div>
       )}
 
+      </>
+      )}
+
       {/* Title */}
       <div className="space-y-2">
         <Label htmlFor="title">Reference Title *</Label>
@@ -216,7 +300,7 @@ export const SubmissionFormContent: React.FC<SubmissionFormContentProps> = ({ on
       {/* Country */}
       <div className="space-y-2">
         <Label htmlFor="country">Country of Origin *</Label>
-        <Select value={country} onValueChange={setCountry}>
+        <Select value={country} onValueChange={setCountry} disabled={isEditing}>
           <SelectTrigger id="country">
             <SelectValue placeholder="Select country" />
           </SelectTrigger>
@@ -303,8 +387,9 @@ export const SubmissionFormContent: React.FC<SubmissionFormContentProps> = ({ on
       <Alert>
         <AlertCircle className="h-4 w-4" />
         <AlertDescription>
-          By submitting, you confirm this reference meets Wikipedia's verifiability standards.
-          Submissions will be reviewed by country verifiers.
+          {isEditing
+            ? 'Your submission stays pending until a country verifier reviews it.'
+            : "By submitting, you confirm this reference meets Wikipedia's verifiability standards. Submissions will be reviewed by country verifiers."}
         </AlertDescription>
       </Alert>
 
@@ -313,7 +398,12 @@ export const SubmissionFormContent: React.FC<SubmissionFormContentProps> = ({ on
           {loading ? (
             <>
               <Upload className="mr-2 h-4 w-4 animate-pulse" />
-              Submitting...
+              {isEditing ? 'Saving...' : 'Submitting...'}
+            </>
+          ) : isEditing ? (
+            <>
+              <Save className="mr-2 h-4 w-4" />
+              Save Changes
             </>
           ) : (
             <>

@@ -304,6 +304,109 @@ describe('Submissions API Integration Tests', () => {
 
       expect(response.body.success).toBe(false);
     });
+
+    it('should update the category and Wikipedia article', async () => {
+      const user = await createTestUser();
+      const submission = await createTestSubmission({}, user);
+
+      const response = await request(app)
+        .put(`/api/submissions/${submission._id}`)
+        .set('Authorization', getAuthHeader(user))
+        .send({
+          category: 'primary',
+          wikipediaArticle: 'https://en.wikipedia.org/wiki/Accra'
+        })
+        .expect(200);
+
+      expect(response.body.submission.category).toBe('primary');
+      expect(response.body.submission.wikipediaArticle).toBe('https://en.wikipedia.org/wiki/Accra');
+    });
+
+    it('should clear the Wikipedia article when it is sent as null', async () => {
+      const user = await createTestUser();
+      const submission = await createTestSubmission(
+        { wikipediaArticle: 'https://en.wikipedia.org/wiki/Accra' },
+        user
+      );
+
+      await request(app)
+        .put(`/api/submissions/${submission._id}`)
+        .set('Authorization', getAuthHeader(user))
+        .send({ wikipediaArticle: null })
+        .expect(200);
+
+      const updated = await Submission.findByPk(submission._id);
+      expect(updated.wikipediaArticle).toBeNull();
+    });
+
+    it('should not change the URL or country', async () => {
+      const user = await createTestUser();
+      const submission = await createTestSubmission({}, user);
+
+      await request(app)
+        .put(`/api/submissions/${submission._id}`)
+        .set('Authorization', getAuthHeader(user))
+        .send({ title: 'Updated Title', url: 'https://other.example.com', country: 'Nigeria' })
+        .expect(200);
+
+      const updated = await Submission.findByPk(submission._id);
+      expect(updated.title).toBe('Updated Title');
+      expect(updated.url).toBe(submission.url);
+      expect(updated.country).toBe(submission.country);
+    });
+
+    it('should return 400 when the submission has already been reviewed', async () => {
+      const user = await createTestUser();
+      const verifier = await createTestVerifier();
+      const submission = await createTestSubmission(
+        { status: 'approved', credibility: 'credible', verifier: verifier.id, verifiedAt: new Date() },
+        user
+      );
+
+      const response = await request(app)
+        .put(`/api/submissions/${submission._id}`)
+        .set('Authorization', getAuthHeader(user))
+        .send({ title: 'Updated Title' })
+        .expect(400);
+
+      expect(response.body.success).toBe(false);
+      const unchanged = await Submission.findByPk(submission._id);
+      expect(unchanged.title).toBe('Test Article');
+    });
+
+    it.each([
+      ['an empty title', { title: '   ' }, 'title'],
+      ['a title over 200 characters', { title: 'a'.repeat(201) }, 'title'],
+      ['an empty publisher', { publisher: '' }, 'publisher'],
+      ['an unknown category', { category: 'excellent' }, 'category'],
+      ['an invalid Wikipedia article URL', { wikipediaArticle: 'not a url' }, 'wikipediaArticle']
+    ])('should return 400 for %s', async (_name, body, field) => {
+      const user = await createTestUser();
+      const submission = await createTestSubmission({}, user);
+
+      const response = await request(app)
+        .put(`/api/submissions/${submission._id}`)
+        .set('Authorization', getAuthHeader(user))
+        .send(body)
+        .expect(400);
+
+      expect(response.body.errors.map((e) => e.field)).toContain(field);
+      const unchanged = await Submission.findByPk(submission._id);
+      expect(unchanged.title).toBe('Test Article');
+    });
+
+    it('should strip HTML from an edited title', async () => {
+      const user = await createTestUser();
+      const submission = await createTestSubmission({}, user);
+
+      const response = await request(app)
+        .put(`/api/submissions/${submission._id}`)
+        .set('Authorization', getAuthHeader(user))
+        .send({ title: 'Safe <script>alert(1)</script>title' })
+        .expect(200);
+
+      expect(response.body.submission.title).not.toContain('<script>');
+    });
   });
 
   describe('DELETE /api/submissions/:id', () => {
