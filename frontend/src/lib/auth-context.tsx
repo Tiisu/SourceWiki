@@ -8,6 +8,7 @@ export interface User {
   email: string;
   country: string;
   wikimediaUsername?: string | null;
+  hasPassword: boolean;
   role: 'contributor' | 'verifier' | 'admin';
   points: number;
   badges: Array<{ name: string; icon: string; earnedAt: string }>;
