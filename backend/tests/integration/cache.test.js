@@ -2,6 +2,7 @@ import request from 'supertest';
 import { jest } from '@jest/globals';
 import { createTestApp } from '../utils/testApp.js';
 import cacheService from '../../src/services/cacheService.js';
+import { submissionListCacheKey } from '../../src/middleware/cache.js';
 
 describe('Cache Middleware Integration Tests', () => {
   let app;
@@ -266,8 +267,8 @@ describe('Cache Middleware Integration Tests', () => {
         .expect(200);
 
       // The cache key should follow the submissions pattern
-      // Format: submissions:list:{country}:{category}:{status}:{search}:p{page}:l{limit}
-      const expectedKeyPattern = 'submissions:list:all:all:all:none:p1:l20';
+      // Format: submissions:list:{country}:{category}:{status}:{search}:u{submitter}:c{credibility}:f{fileType}:s{sort}:p{page}:l{limit}
+      const expectedKeyPattern = 'submissions:list:all:all:all:none:uall:call:fall:sdefault:p1:l20';
       const cached = await cacheService.get(expectedKeyPattern);
       
       // If caching is working, this should be cached
@@ -366,6 +367,20 @@ describe('Cache Middleware Integration Tests', () => {
       expect(cached).not.toBeNull();
       expect(cached.body).toEqual({ data: [] });
     });
+
+    // Runs without Redis: it only builds keys. A filter missing from the key
+    // would make one filtered list be served for another.
+    it.each([
+      ['submitter', '6f1c1f9e-4a3b-4c55-9a77-2f6b8c1d0e11'],
+      ['credibility', 'unreliable'],
+      ['fileType', 'pdf'],
+      ['sort', 'title-asc']
+    ])('should give a different submissions list key for each %s', (param, value) => {
+      const base = { status: 'approved', page: 1, limit: 20 };
+
+      expect(submissionListCacheKey({ query: { ...base, [param]: value } }))
+        .not.toBe(submissionListCacheKey({ query: base }));
+    });
   });
 
   describe('Cache Invalidation', () => {
@@ -377,7 +392,7 @@ describe('Cache Middleware Integration Tests', () => {
       }
 
       // Set some test cache entries
-      await cacheService.set('submissions:list:all:all:all:none:p1:l20', {
+      await cacheService.set('submissions:list:all:all:all:none:uall:call:fall:sdefault:p1:l20', {
         statusCode: 200,
         body: { data: [] }
       }, 300);
@@ -391,7 +406,7 @@ describe('Cache Middleware Integration Tests', () => {
       await cacheService.invalidateSubmissions();
 
       // Verify they were deleted
-      const listCache = await cacheService.get('submissions:list:all:all:all:none:p1:l20');
+      const listCache = await cacheService.get('submissions:list:all:all:all:none:uall:call:fall:sdefault:p1:l20');
       const singleCache = await cacheService.get('submission:123');
 
       expect(listCache).toBeNull();
@@ -486,8 +501,8 @@ describe('Cache Middleware Integration Tests', () => {
         .expect(200);
 
       // These should be different cache entries
-      const cache1 = await cacheService.get('submissions:list:all:all:all:none:p1:l10');
-      const cache2 = await cacheService.get('submissions:list:all:all:all:none:p2:l10');
+      const cache1 = await cacheService.get('submissions:list:all:all:all:none:uall:call:fall:sdefault:p1:l10');
+      const cache2 = await cacheService.get('submissions:list:all:all:all:none:uall:call:fall:sdefault:p2:l10');
 
       // Both should exist if caching is working
       // (may be null if no data, but they should be different keys)
