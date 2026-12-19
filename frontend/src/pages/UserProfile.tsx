@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, type FormEvent } from 'react';
 import {
   Card,
   CardContent,
@@ -47,7 +47,7 @@ import {
 import { SubmissionModal } from '../components/SubmissionModal';
 import type { EditableSubmission } from '../components/SubmissionFormContent';
 import { useAuth } from '../lib/auth-context';
-import { submissionApi, userApi } from '../lib/api';
+import { authApi, submissionApi, userApi } from '../lib/api';
 import { toast } from 'sonner';
 import { FlagIcon } from '../components/FlagIcon';
 import { getCountryName, getCountryCode } from '../lib/mock-data';
@@ -108,11 +108,17 @@ const toEditable = (sub: SubmissionItem): EditableSubmission => ({
 export const UserProfile = () => {
   const { user,token } = useAuth();
 
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordLoading, setPasswordLoading] = useState(false);
+
   /* ---------- SAFE USER ---------- */
   const safeUser = {
     username: user?.username ?? 'User',
     email: user?.email ?? '',
     wikimediaUsername: user?.wikimediaUsername ?? '',
+    hasPassword: user?.hasPassword ?? false,
     role: user?.role ?? 'user',
     country: user?.country ?? '',
     joinDate: user?.joinDate ?? new Date().toISOString(),
@@ -401,11 +407,12 @@ useEffect(() => {
 
         {/* TABS */}
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList>
-            <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
-            <TabsTrigger value="badges">Badges</TabsTrigger>
-            <TabsTrigger value="submissions">Submissions</TabsTrigger>
-          </TabsList>
+         <TabsList>
+  <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
+  <TabsTrigger value="badges">Badges</TabsTrigger>
+  <TabsTrigger value="submissions">Submissions</TabsTrigger>
+  <TabsTrigger value="settings">Account Settings</TabsTrigger>
+</TabsList>
 
           {/* DASHBOARD */}
           <TabsContent value="dashboard" className="mt-6">
@@ -722,6 +729,95 @@ useEffect(() => {
                 ))}
               </div>
             )}
+          </TabsContent>
+
+          {/* ACCOUNT SETTINGS */}
+          <TabsContent value="settings" className="mt-6">
+            <Card className="max-w-2xl">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Lock className="h-5 w-5" />
+                  Change Password
+                </CardTitle>
+                <CardDescription>
+                  Update the password you use to sign in to your account.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {safeUser.hasPassword ? (
+                  <form onSubmit={handleChangePassword} className="space-y-5">
+                    <div className="space-y-2">
+                      <label htmlFor="currentPassword" className="text-sm font-medium">
+                        Current Password
+                      </label>
+                      <input
+                        id="currentPassword"
+                        name="currentPassword"
+                        type="password"
+                        autoComplete="current-password"
+                        value={currentPassword}
+                        onChange={(event) => setCurrentPassword(event.target.value)}
+                        required
+                        className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+                        placeholder="Enter your current password"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <label htmlFor="newPassword" className="text-sm font-medium">
+                        New Password
+                      </label>
+                      <input
+                        id="newPassword"
+                        name="newPassword"
+                        type="password"
+                        autoComplete="new-password"
+                        value={newPassword}
+                        onChange={(event) => setNewPassword(event.target.value)}
+                        required
+                        minLength={6}
+                        className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+                        placeholder="Enter your new password"
+                      />
+                      <p className="text-xs text-muted-foreground">Use at least 6 characters.</p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label htmlFor="confirmPassword" className="text-sm font-medium">
+                        Confirm New Password
+                      </label>
+                      <input
+                        id="confirmPassword"
+                        name="confirmPassword"
+                        type="password"
+                        autoComplete="new-password"
+                        value={confirmPassword}
+                        onChange={(event) => setConfirmPassword(event.target.value)}
+                        required
+                        minLength={6}
+                        className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+                        placeholder="Enter your new password again"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={passwordLoading}
+                      className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {passwordLoading ? 'Changing Password...' : 'Change Password'}
+                    </button>
+                  </form>
+                ) : (
+                  <div className="rounded-md border border-dashed p-4">
+                    <p className="font-medium">Password changes are unavailable</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      This account signs in through Wikimedia and does not have a local password to change.
+                    </p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           </TabsContent>
         </Tabs>
       </div>

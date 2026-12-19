@@ -85,9 +85,11 @@ export const logout = async (req, res, next) => {
 // @desc    Get current logged in user
 // @route   GET /api/auth/me
 // @access  Private
+
+
 export const getMe = async (req, res, next) => {
   try {
-    const user = await User.findByPk(req.user.id);
+    const user = await User.scope('withPassword').findByPk(req.user.id);
 
     res.status(200).json({
       success: true,
@@ -97,6 +99,8 @@ export const getMe = async (req, res, next) => {
     next(error);
   }
 };
+
+
 
 // @desc    Refresh access token
 // @route   POST /api/auth/refresh
