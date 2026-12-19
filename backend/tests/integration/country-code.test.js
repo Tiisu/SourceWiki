@@ -5,24 +5,26 @@
  * and that filtering by country code works correctly.
  */
 
-import request from 'supertest';
-import { app } from '../../tests/utils/testApp.js';
-import { setupTestDatabase, clearDatabase, createTestUser } from '../utils/testHelpers.js';
-import Submission from '../../src/models/Submission.js';
+import { jest } from '@jest/globals';
+
+// Replace the email service before the app loads, so the tests can see which
+// emails would be sent (ES modules can't be spied on after they are imported)
+const sendEmail = jest.fn().mockResolvedValue(true);
+jest.unstable_mockModule('../../src/services/emailService.js', () => ({ sendEmail }));
+
+const { default: request } = await import('supertest');
+const { app } = await import('../utils/testApp.js');
+const { createTestUser, generateToken } = await import('../utils/testHelpers.js');
+const { default: Submission } = await import('../../src/models/Submission.js');
 
 describe('Country Code Consistency', () => {
   let testUser;
   let authToken;
 
-  beforeAll(async () => {
-    await setupTestDatabase();
-  });
-
+  // tests/setup.js creates the tables before the run and empties them after each test
   beforeEach(async () => {
-    await clearDatabase();
-    
     // Create test user (contributor)
-    const { user, token } = await createTestUser({
+    const user = await createTestUser({
       username: 'testuser',
       email: 'test@example.com',
       role: 'contributor',
@@ -30,7 +32,7 @@ describe('Country Code Consistency', () => {
     });
     
     testUser = user;
-    authToken = token;
+    authToken = generateToken(user);
   });
 
   describe('POST /api/submissions', () => {
@@ -97,7 +99,7 @@ describe('Country Code Consistency', () => {
           publisher: 'Publisher GH',
           country: 'GH',
           category: 'primary',
-          status: 'verified',
+          status: 'approved',
           submitter: testUser.id
         },
         {
@@ -115,7 +117,7 @@ describe('Country Code Consistency', () => {
           publisher: 'Publisher KE',
           country: 'KE',
           category: 'secondary',
-          status: 'verified',
+          status: 'approved',
           submitter: testUser.id
         }
       ]);
@@ -181,13 +183,13 @@ describe('Country Code Consistency', () => {
 
     it('should work with other filters', async () => {
       const response = await request(app)
-        .get('/api/submissions?country=GH&status=verified')
+        .get('/api/submissions?country=GH&status=approved')
         .expect(200);
 
       expect(response.body.success).toBe(true);
       expect(response.body.submissions).toHaveLength(1);
       expect(response.body.submissions[0].country).toBe('GH');
-      expect(response.body.submissions[0].status).toBe('verified');
+      expect(response.body.submissions[0].status).toBe('approved');
     });
   });
 
@@ -201,7 +203,7 @@ describe('Country Code Consistency', () => {
           publisher: 'Publisher MZ',
           country: 'MZ',
           category: 'secondary',
-          status: 'verified',
+          status: 'approved',
           submitter: testUser.id
         },
         {
@@ -210,7 +212,7 @@ describe('Country Code Consistency', () => {
           publisher: 'Publisher MZ',
           country: 'MZ',
           category: 'primary',
-          status: 'verified',
+          status: 'approved',
           submitter: testUser.id
         }
       ]);
@@ -223,7 +225,7 @@ describe('Country Code Consistency', () => {
 
       expect(response.body.success).toBe(true);
       expect(response.body.submissions).toHaveLength(2);
-      expect(response.body.pagination.total).toBe(2);
+      expect(response.body.total).toBe(2);
     });
 
     it('should return 0 submissions when querying by full name instead of code', async () => {
@@ -233,7 +235,7 @@ describe('Country Code Consistency', () => {
 
       expect(response.body.success).toBe(true);
       expect(response.body.submissions).toHaveLength(0);
-      expect(response.body.pagination.total).toBe(0);
+      expect(response.body.total).toBe(0);
     });
   });
 
@@ -250,8 +252,8 @@ describe('Country Code Consistency', () => {
         country: 'GH'
       });
       
-      verifierUser = verifier.user;
-      verifierToken = verifier.token;
+      verifierUser = verifier;
+      verifierToken = generateToken(verifier);
 
       // Create pending submissions for Ghana
       await Submission.bulkCreate([
@@ -310,17 +312,23 @@ describe('Country Code Consistency', () => {
   });
 
   describe('Email Routing', () => {
-    // Mock email service
-    let emailSpy;
+    // The email service is replaced at the top of this file
+    const emailSpy = sendEmail;
+
+    // These tests set verifier addresses; put the old values back afterwards so
+    // they don't leak into other test files run by the same worker
+    const envKeys = ['GHANA_VERIFIER_EMAIL', 'NIGERIA_VERIFIER_EMAIL', 'ADMIN_EMAIL'];
+    const savedEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
 
     beforeEach(() => {
-      // Mock sendEmail function to track calls
-      const emailService = require('../../src/services/emailService.js');
-      emailSpy = jest.spyOn(emailService, 'sendEmail').mockResolvedValue(true);
+      sendEmail.mockClear();
     });
 
-    afterEach(() => {
-      emailSpy.mockRestore();
+    afterAll(() => {
+      for (const key of envKeys) {
+        if (savedEnv[key] === undefined) delete process.env[key];
+        else process.env[key] = savedEnv[key];
+      }
     });
 
     it('should route Ghana submissions to Ghana verifier email', async () => {

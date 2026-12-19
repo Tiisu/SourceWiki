@@ -84,13 +84,19 @@ export const createSubmission = async (req, res, next) => {
     }
     // --- EMAIL NOTIFICATION LOGIC END ---
 
+    // Submitting earns no points (those come on approval), but submission-count
+    // badges such as First Steps are earned by submitting
+    const newBadges = await awardEarnedBadgesSafely(req.user.id);
+
     // Invalidate submission caches
     await cacheService.invalidateSubmissions();
     await cacheService.invalidateCountry(country);
+    if (newBadges.length > 0) await cacheService.invalidateUsers();
 
     res.status(201).json({
       success: true,
-      submission: populatedSubmission
+      submission: populatedSubmission,
+      newBadges
     });
   } catch (error) {
     next(error);
@@ -308,10 +314,10 @@ export const verifySubmission = async (req, res, next) => {
       throw error;
     }
 
-    // Award badges based on updated points (after transaction completes)
-    if (status === 'approved') {
-      await awardEarnedBadgesSafely(submission.submitter);
-    }
+    // Award badges based on updated points (after transaction completes).
+    // The submitter is checked on rejection too: their submission-count badges
+    // don't depend on the result, and awarding never removes a badge.
+    await awardEarnedBadgesSafely(submission.submitter);
     const newBadges = await awardEarnedBadgesSafely(req.user.id);
 
     // Reload submission with associations
