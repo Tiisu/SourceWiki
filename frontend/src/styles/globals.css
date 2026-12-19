@@ -81,6 +81,8 @@
 }
 
 @theme inline {
+  --text-4xl: 2.25rem;
+  --text-4xl--line-height: 2.5rem;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
