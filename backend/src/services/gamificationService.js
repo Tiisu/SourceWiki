@@ -15,6 +15,18 @@ import Submission from '../models/Submission.js';
  *
  * To add a badge, add a rule here. Badges are never revoked.
  */
+// Points awarded when a submission is reviewed
+export const POINTS = {
+  approvedCredible: 25,  // to the submitter, approved as credible
+  approvedUnreliable: 10, // to the submitter, approved as unreliable
+  review: 5               // to the verifier, for any review
+};
+
+/** Points a user has earned from their own approved submissions. */
+export const pointsFromSubmissions = ({ approved = 0, approvedCredible = 0 }) =>
+  approvedCredible * POINTS.approvedCredible +
+  (approved - approvedCredible) * POINTS.approvedUnreliable;
+
 export const BADGE_RULES = [
   {
     id: 'first-steps',

@@ -103,6 +103,16 @@ const toEditable = (sub: SubmissionItem): EditableSubmission => ({
   fileName: sub.fileName ? String(sub.fileName) : null,
 });
 
+interface ProfileStats {
+  total: number;
+  approved: number;
+  pending: number;
+  rejected: number;
+  points: number;
+}
+
+const EMPTY_STATS: ProfileStats = { total: 0, approved: 0, pending: 0, rejected: 0, points: 0 };
+
 /* ------------------ COMPONENT ------------------ */
 
 export const UserProfile = () => {
@@ -128,6 +138,22 @@ export const UserProfile = () => {
   const [editing, setEditing] = useState<EditableSubmission | null>(null);
   const [deleting, setDeleting] = useState<SubmissionItem | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  // Totals over all of the user's submissions, from GET /api/users/:id
+  const [profileStats, setProfileStats] = useState<ProfileStats>(EMPTY_STATS);
+
+  const loadProfileStats = async () => {
+    if (!user?.id) return;
+    try {
+      const response = await userApi.getProfile(user.id);
+      setProfileStats({ ...EMPTY_STATS, ...response.stats });
+    } catch (error) {
+      console.error('Failed to load profile stats:', error);
+    }
+  };
+
+  useEffect(() => {
+    loadProfileStats();
+  }, [user?.id]);
   const points = 10;
 
   /* ------------------ EDIT / DELETE PENDING SUBMISSIONS ------------------ */
@@ -149,6 +175,7 @@ export const UserProfile = () => {
         count: Math.max(0, prev.count - 1),
         submissions: prev.submissions.filter(s => s.id !== deleting.id),
       }));
+      loadProfileStats();
       toast.success('Submission deleted');
       setDeleting(null);
     } catch (error) {
@@ -201,20 +228,15 @@ useEffect(() => {
 
   /* ------------------ STATS ------------------ */
 
-  const stats = useMemo(() => {
-    const total = submissions.count;
-    const verified = submissions.submissions.filter(s => s.status === 'approved').length;
-    const pending = submissions.submissions.filter(s => s.status === 'pending').length;
-    const rejected = submissions.submissions.filter(s => s.status === 'rejected').length;
-
-    return {
-      total,
-      verified,
-      pending,
-      rejected,
-      pointsEarned: submissions.count
-    };
-  }, [submissions]);
+  // The submissions list holds only the first page, so the counts come from
+  // the API's totals rather than from the list
+  const stats = {
+    total: profileStats.total,
+    verified: profileStats.approved,
+    pending: profileStats.pending,
+    rejected: profileStats.rejected,
+    pointsEarned: profileStats.points,
+  };
 
 
 

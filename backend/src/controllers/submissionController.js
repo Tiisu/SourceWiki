@@ -8,7 +8,7 @@ import AppError from '../utils/AppError.js';
 import { ErrorCodes } from '../utils/errorCodes.js';
 import { sendEmail } from '../services/emailService.js';
 import cacheService from '../services/cacheService.js';
-import { awardEarnedBadgesSafely } from '../services/gamificationService.js';
+import { awardEarnedBadgesSafely, POINTS } from '../services/gamificationService.js';
 
 
 
@@ -314,12 +314,12 @@ export const verifySubmission = async (req, res, next) => {
 
       // Award points to submitter only if approved
       if (status === 'approved') {
-        const points = credibility === 'credible' ? 25 : 10;
+        const points = credibility === 'credible' ? POINTS.approvedCredible : POINTS.approvedUnreliable;
         await User.increment({ points }, { where: { id: submission.submitter }, transaction });
       }
 
       // Verifier always gets points for reviewing
-      await User.increment({ points: 5 }, { where: { id: req.user.id }, transaction });
+      await User.increment({ points: POINTS.review }, { where: { id: req.user.id }, transaction });
 
       // Commit transaction
       await transaction.commit();
