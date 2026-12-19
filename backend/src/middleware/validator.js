@@ -1,4 +1,4 @@
-import { body, validationResult } from 'express-validator';
+import { body, query, validationResult } from 'express-validator';
 import xss from 'xss';
 
 
@@ -90,6 +90,22 @@ export const submissionValidation = [
     .withMessage('Category must be primary, secondary, or unreliable')
 ];
 
+
+// Filters and sort order for the public submissions list
+export const submissionListValidation = [
+  query('credibility')
+    .optional()
+    .isIn(['credible', 'unreliable'])
+    .withMessage('Credibility must be credible or unreliable'),
+  query('fileType')
+    .optional()
+    .isIn(['url', 'pdf'])
+    .withMessage('File type must be url or pdf'),
+  query('sort')
+    .optional()
+    .isIn(['date-desc', 'date-asc', 'title-asc', 'title-desc'])
+    .withMessage('Sort must be date-desc, date-asc, title-asc or title-desc')
+];
 
 export const verificationValidation = [
   body('status')
