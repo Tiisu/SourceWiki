@@ -51,6 +51,7 @@ export const Navigation: React.FC = () => {
                 <DropdownMenuItem onClick={() => navigate("/profile")}>My Profile</DropdownMenuItem>
                 {user.role === 'contributor' && <DropdownMenuItem onClick={() => setSubmissionModalOpen(true)}>Submit a source</DropdownMenuItem>}
                 {(user.role === "admin" || user.role === "verifier") && <DropdownMenuItem onClick={() => navigate("/admin")}>Verification dashboard</DropdownMenuItem>}
+                {user.role === "admin" && <DropdownMenuItem onClick={() => navigate("/admin/users")}>User management</DropdownMenuItem>}
                 <DropdownMenuItem onClick={logout}>Log out</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -70,6 +71,7 @@ export const Navigation: React.FC = () => {
               <button onClick={() => { setMenuOpen(false); navigate(user ? "/profile" : "/auth?mode=login"); }}>{user ? "My Profile" : "Login"}</button>
               {user && user.role === 'contributor' && <button onClick={() => { setMenuOpen(false); setSubmissionModalOpen(true); }}>Submit a source</button>}
               {user && (user.role === "admin" || user.role === "verifier") && <button onClick={() => { setMenuOpen(false); navigate("/admin"); }}>Verification dashboard</button>}
+              {user && user.role === "admin" && <button onClick={() => { setMenuOpen(false); navigate("/admin/users"); }}>User management</button>}
               {user && <button onClick={() => { setMenuOpen(false); logout(); }}>Log out</button>}
               <div className="app-nav-mobile-theme"><span>Appearance</span><ThemeToggle /></div>
             </nav>

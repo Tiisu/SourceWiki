@@ -12,6 +12,7 @@ import {
   AuthPage,
   SubmissionForm,
   AdminDashboard,
+  UserManagement,
   PublicDirectory,
   UserProfile,
   PublicUserProfile,
@@ -72,6 +73,16 @@ function AppContent() {
                     <AdminDashboard />
                   </ProtectedRoute>
                 } 
+              />
+
+              {/* Admin Only Routes */}
+              <Route
+                path="/admin/users"
+                element={
+                  <ProtectedRoute requiredRoles={['admin']}>
+                    <UserManagement />
+                  </ProtectedRoute>
+                }
               />
 
               {/* 404 */}
