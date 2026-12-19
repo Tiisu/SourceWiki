@@ -44,6 +44,286 @@ describe('Submissions API Integration Tests', () => {
       expect(response.body.submission.submitter._id).toBe(user._id.toString());
     });
 
+    it('should reject duplicate URLs (exact match)', async () => {
+      const user = await createTestUser();
+      const authHeader = getAuthHeader(user);
+
+      const submissionData = {
+        url: 'https://example.com/unique-article',
+        title: 'Original Article',
+        publisher: 'Test Publisher',
+        country: 'Ghana',
+        category: 'secondary'
+      };
+
+      // First submission
+      await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send(submissionData)
+        .expect(201);
+
+      // Duplicate submission
+      const response = await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send({
+          ...submissionData,
+          title: 'Different Title'
+        })
+        .expect(409);
+
+      expect(response.body.success).toBe(false);
+      expect(response.body.message).toContain('already been submitted');
+      expect(response.body.errorCode).toBe(ErrorCodes.DUPLICATE_SUBMISSION);
+      expect(response.body.existingSubmission).toBeDefined();
+      expect(response.body.existingSubmission.url).toBe(submissionData.url);
+    });
+
+    it('should reject duplicate URLs with different case in domain', async () => {
+      const user = await createTestUser();
+      const authHeader = getAuthHeader(user);
+
+      // First submission with lowercase domain
+      await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send({
+          url: 'https://example.com/article',
+          title: 'Original',
+          publisher: 'Publisher',
+          country: 'Ghana',
+          category: 'secondary'
+        })
+        .expect(201);
+
+      // Duplicate with uppercase domain
+      const response = await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send({
+          url: 'https://EXAMPLE.COM/article',
+          title: 'Different Title',
+          publisher: 'Publisher',
+          country: 'Ghana',
+          category: 'secondary'
+        })
+        .expect(409);
+
+      expect(response.body.success).toBe(false);
+      expect(response.body.errorCode).toBe(ErrorCodes.DUPLICATE_SUBMISSION);
+    });
+
+    it('should reject duplicate URLs with trailing slashes', async () => {
+      const user = await createTestUser();
+      const authHeader = getAuthHeader(user);
+
+      // First submission without trailing slash
+      await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send({
+          url: 'https://example.com/article',
+          title: 'Original',
+          publisher: 'Publisher',
+          country: 'Ghana',
+          category: 'secondary'
+        })
+        .expect(201);
+
+      // Duplicate with trailing slash
+      const response = await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send({
+          url: 'https://example.com/article/',
+          title: 'Different Title',
+          publisher: 'Publisher',
+          country: 'Ghana',
+          category: 'secondary'
+        })
+        .expect(409);
+
+      expect(response.body.errorCode).toBe(ErrorCodes.DUPLICATE_SUBMISSION);
+    });
+
+    it('should reject duplicate URLs with tracking parameters', async () => {
+      const user = await createTestUser();
+      const authHeader = getAuthHeader(user);
+
+      // First submission without tracking
+      await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send({
+          url: 'https://example.com/article',
+          title: 'Original',
+          publisher: 'Publisher',
+          country: 'Ghana',
+          category: 'secondary'
+        })
+        .expect(201);
+
+      // Duplicate with tracking parameters
+      const response = await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send({
+          url: 'https://example.com/article?utm_source=facebook&utm_campaign=share&fbclid=abc123',
+          title: 'Different Title',
+          publisher: 'Publisher',
+          country: 'Ghana',
+          category: 'secondary'
+        })
+        .expect(409);
+
+      expect(response.body.errorCode).toBe(ErrorCodes.DUPLICATE_SUBMISSION);
+    });
+
+    it('should allow duplicate URLs if the original was rejected', async () => {
+      const user = await createTestUser();
+      const verifier = await createTestVerifier();
+      const authHeader = getAuthHeader(user);
+
+      const submissionData = {
+        url: 'https://example.com/resubmit-article',
+        title: 'Article',
+        publisher: 'Publisher',
+        country: 'Ghana',
+        category: 'secondary'
+      };
+
+      // Create and reject the first submission
+      const firstSubmission = await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send(submissionData)
+        .expect(201);
+
+      await request(app)
+        .put(`/api/submissions/${firstSubmission.body.submission._id}/verify`)
+        .set('Authorization', getAuthHeader(verifier))
+        .send({
+          status: 'rejected',
+          verifierNotes: 'Not credible'
+        })
+        .expect(200);
+
+      // Resubmit should be allowed
+      const response = await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send(submissionData)
+        .expect(201);
+
+      expect(response.body.success).toBe(true);
+    });
+
+    it('should not reject URLs with different query parameters', async () => {
+      const user = await createTestUser();
+      const authHeader = getAuthHeader(user);
+
+      // First submission with page=1
+      await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send({
+          url: 'https://example.com/article?page=1',
+          title: 'Article Page 1',
+          publisher: 'Publisher',
+          country: 'Ghana',
+          category: 'secondary'
+        })
+        .expect(201);
+
+      // Different page parameter should be allowed
+      const response = await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send({
+          url: 'https://example.com/article?page=2',
+          title: 'Article Page 2',
+          publisher: 'Publisher',
+          country: 'Ghana',
+          category: 'secondary'
+        })
+        .expect(201);
+
+      expect(response.body.success).toBe(true);
+    });
+
+    it('should not reject URLs with different paths', async () => {
+      const user = await createTestUser();
+      const authHeader = getAuthHeader(user);
+
+      // First article
+      await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send({
+          url: 'https://example.com/article1',
+          title: 'Article 1',
+          publisher: 'Publisher',
+          country: 'Ghana',
+          category: 'secondary'
+        })
+        .expect(201);
+
+      // Different article should be allowed
+      const response = await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send({
+          url: 'https://example.com/article2',
+          title: 'Article 2',
+          publisher: 'Publisher',
+          country: 'Ghana',
+          category: 'secondary'
+        })
+        .expect(201);
+
+      expect(response.body.success).toBe(true);
+    });
+
+    it('should include existing submission details in duplicate error', async () => {
+      const user = await createTestUser();
+      const authHeader = getAuthHeader(user);
+
+      const originalData = {
+        url: 'https://example.com/detailed-article',
+        title: 'Detailed Article Title',
+        publisher: 'Publisher',
+        country: 'Ghana',
+        category: 'secondary'
+      };
+
+      // Create original
+      const original = await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send(originalData)
+        .expect(201);
+
+      // Try to submit duplicate
+      const response = await request(app)
+        .post('/api/submissions')
+        .set('Authorization', authHeader)
+        .send({
+          ...originalData,
+          title: 'Different Title'
+        })
+        .expect(409);
+
+      expect(response.body.existingSubmission).toMatchObject({
+        id: original.body.submission._id,
+        title: originalData.title,
+        status: 'pending',
+        url: originalData.url,
+        submitter: user.username
+      });
+      expect(response.body.existingSubmission.createdAt).toBeDefined();
+    });
+
     it('should return 401 when not authenticated', async () => {
       const response = await request(app)
         .post('/api/submissions')
@@ -807,6 +1087,121 @@ describe('Submissions API Integration Tests', () => {
       expect(response.body.stats).toHaveProperty('pending');
       expect(response.body.stats).toHaveProperty('rejected');
       expect(response.body).toHaveProperty('topCountries');
+    });
+  });
+
+  describe('POST /api/submissions/check-duplicate', () => {
+    it('should detect duplicate URLs', async () => {
+      const user = await createTestUser();
+      const authHeader = getAuthHeader(user);
+
+      // Create a submission
+      await createTestSubmission({
+        url: 'https://example.com/check-article',
+        status: 'pending'
+      });
+
+      // Check for duplicate
+      const response = await request(app)
+        .post('/api/submissions/check-duplicate')
+        .set('Authorization', authHeader)
+        .send({ url: 'https://example.com/check-article' })
+        .expect(200);
+
+      expect(response.body.success).toBe(true);
+      expect(response.body.isDuplicate).toBe(true);
+      expect(response.body.existingSubmission).toBeDefined();
+      expect(response.body.existingSubmission.url).toBe('https://example.com/check-article');
+    });
+
+    it('should detect duplicate URLs with normalization', async () => {
+      const user = await createTestUser();
+      const authHeader = getAuthHeader(user);
+
+      // Create a submission
+      await createTestSubmission({
+        url: 'https://example.com/normalized-article',
+        status: 'pending'
+      });
+
+      // Check with different case and tracking params
+      const response = await request(app)
+        .post('/api/submissions/check-duplicate')
+        .set('Authorization', authHeader)
+        .send({ url: 'https://EXAMPLE.COM/normalized-article/?utm_source=test' })
+        .expect(200);
+
+      expect(response.body.isDuplicate).toBe(true);
+    });
+
+    it('should return false for non-duplicate URLs', async () => {
+      const user = await createTestUser();
+      const authHeader = getAuthHeader(user);
+
+      const response = await request(app)
+        .post('/api/submissions/check-duplicate')
+        .set('Authorization', authHeader)
+        .send({ url: 'https://example.com/unique-url-12345' })
+        .expect(200);
+
+      expect(response.body.success).toBe(true);
+      expect(response.body.isDuplicate).toBe(false);
+      expect(response.body.existingSubmission).toBeUndefined();
+    });
+
+    it('should not consider rejected submissions as duplicates', async () => {
+      const user = await createTestUser();
+      const authHeader = getAuthHeader(user);
+
+      // Create a rejected submission
+      await createTestSubmission({
+        url: 'https://example.com/rejected-article',
+        status: 'rejected'
+      });
+
+      // Should not be detected as duplicate
+      const response = await request(app)
+        .post('/api/submissions/check-duplicate')
+        .set('Authorization', authHeader)
+        .send({ url: 'https://example.com/rejected-article' })
+        .expect(200);
+
+      expect(response.body.isDuplicate).toBe(false);
+    });
+
+    it('should require authentication', async () => {
+      const response = await request(app)
+        .post('/api/submissions/check-duplicate')
+        .send({ url: 'https://example.com/article' })
+        .expect(401);
+
+      expect(response.body.success).toBe(false);
+    });
+
+    it('should return 400 for missing URL', async () => {
+      const user = await createTestUser();
+      const authHeader = getAuthHeader(user);
+
+      const response = await request(app)
+        .post('/api/submissions/check-duplicate')
+        .set('Authorization', authHeader)
+        .send({})
+        .expect(400);
+
+      expect(response.body.success).toBe(false);
+    });
+
+    it('should return 400 for invalid URL format', async () => {
+      const user = await createTestUser();
+      const authHeader = getAuthHeader(user);
+
+      const response = await request(app)
+        .post('/api/submissions/check-duplicate')
+        .set('Authorization', authHeader)
+        .send({ url: 'not-a-valid-url' })
+        .expect(400);
+
+      expect(response.body.success).toBe(false);
     });
   });
 });

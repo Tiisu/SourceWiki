@@ -1,4 +1,4 @@
-import { fn, col, literal } from 'sequelize';
+import { fn, col, literal, Op } from 'sequelize';
 import { sequelize } from '../config/database.js';
 import Submission, { includeSubmitter, includeVerifier } from '../models/Submission.js';
 import User from '../models/User.js';
@@ -9,6 +9,7 @@ import { ErrorCodes } from '../utils/errorCodes.js';
 import { sendEmail } from '../services/emailService.js';
 import cacheService from '../services/cacheService.js';
 import { awardEarnedBadgesSafely } from '../services/gamificationService.js';
+import { normalizeUrl } from '../utils/urlNormalizer.js';
 
 
 
@@ -43,6 +44,33 @@ export const createSubmission = async (req, res, next) => {
     }
 
     const { url, title, publisher, country, category, wikipediaArticle, fileType, fileName } = req.body;
+
+    // Check for duplicate URLs (normalized comparison)
+    // Only check against pending and approved submissions
+    const normalizedInputUrl = normalizeUrl(url);
+    const existingSubmission = await Submission.findOne({
+      where: {
+        normalizedUrl: normalizedInputUrl,
+        status: { [Op.in]: ['pending', 'approved'] }
+      },
+      include: [includeSubmitter(['username'])]
+    });
+
+    if (existingSubmission) {
+      return res.status(409).json({
+        success: false,
+        message: 'This URL has already been submitted',
+        errorCode: ErrorCodes.DUPLICATE_SUBMISSION,
+        existingSubmission: {
+          id: existingSubmission.id,
+          title: existingSubmission.title,
+          status: existingSubmission.status,
+          url: existingSubmission.url,
+          submitter: existingSubmission.submitterUser?.username,
+          createdAt: existingSubmission.createdAt
+        }
+      });
+    }
 
     const submission = await Submission.create({
       url,
@@ -479,4 +507,56 @@ const getCountryDisplayName = (countryCode) => {
   };
 
   return countryNames[countryCode] || countryCode;
+};
+
+// @desc    Check if URL is already submitted
+// @route   POST /api/submissions/check-duplicate
+// @access  Private
+export const checkDuplicateUrl = async (req, res, next) => {
+  try {
+    const { url } = req.body;
+
+    if (!url) {
+      return next(new AppError('URL is required', 400, ErrorCodes.INVALID_INPUT));
+    }
+
+    let normalizedInputUrl;
+    try {
+      normalizedInputUrl = normalizeUrl(url);
+    } catch (error) {
+      return next(new AppError('Invalid URL format', 400, ErrorCodes.INVALID_INPUT));
+    }
+
+    // Check for duplicate URLs (normalized comparison)
+    // Only check against pending and approved submissions
+    const existingSubmission = await Submission.findOne({
+      where: {
+        normalizedUrl: normalizedInputUrl,
+        status: { [Op.in]: ['pending', 'approved'] }
+      },
+      include: [includeSubmitter(['username'])]
+    });
+
+    if (existingSubmission) {
+      return res.status(200).json({
+        success: true,
+        isDuplicate: true,
+        existingSubmission: {
+          id: existingSubmission.id,
+          title: existingSubmission.title,
+          status: existingSubmission.status,
+          url: existingSubmission.url,
+          submitter: existingSubmission.submitterUser?.username,
+          createdAt: existingSubmission.createdAt
+        }
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      isDuplicate: false
+    });
+  } catch (error) {
+    next(error);
+  }
 };

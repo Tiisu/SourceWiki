@@ -46,6 +46,14 @@ export const SubmissionFormContent: React.FC<SubmissionFormContentProps> = ({ su
   const [wikipediaArticle, setWikipediaArticle] = useState(submission?.wikipediaArticle ?? '');
   const [fileName, setFileName] = useState(submission?.fileName ?? '');
   const [loading, setLoading] = useState(false);
+  const [checkingDuplicate, setCheckingDuplicate] = useState(false);
+  const [duplicateWarning, setDuplicateWarning] = useState<{
+    id: string;
+    title: string;
+    status: string;
+    url: string;
+    submitter?: string;
+  } | null>(null);
 
   const resetForm = () => {
     setSubmissionType('url');
@@ -56,6 +64,44 @@ export const SubmissionFormContent: React.FC<SubmissionFormContentProps> = ({ su
     setCategory('secondary');
     setWikipediaArticle('');
     setFileName('');
+    setDuplicateWarning(null);
+  };
+
+  // Check for duplicate URLs with debouncing
+  const checkDuplicate = async (urlToCheck: string) => {
+    if (!urlToCheck.trim() || isEditing) return;
+
+    try {
+      if (!validateUrl(urlToCheck)) return; // Skip check if URL is invalid
+
+      setCheckingDuplicate(true);
+      const response = await submissionApi.checkDuplicate(urlToCheck);
+      
+      if (response.success && response.isDuplicate && response.existingSubmission) {
+        setDuplicateWarning(response.existingSubmission);
+      } else {
+        setDuplicateWarning(null);
+      }
+    } catch (error) {
+      // Silent fail on duplicate check - don't block submission
+      console.error('Duplicate check failed:', error);
+      setDuplicateWarning(null);
+    } finally {
+      setCheckingDuplicate(false);
+    }
+  };
+
+  // Debounced URL change handler
+  const handleUrlChange = (newUrl: string) => {
+    setUrl(newUrl);
+    setDuplicateWarning(null);
+    
+    // Debounce the duplicate check
+    const timeoutId = setTimeout(() => {
+      checkDuplicate(newUrl);
+    }, 800);
+
+    return () => clearTimeout(timeoutId);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -240,9 +286,40 @@ export const SubmissionFormContent: React.FC<SubmissionFormContentProps> = ({ su
             type="url"
             placeholder="https://example.com/article"
             value={url}
-            onChange={(e) => setUrl(e.target.value)}
+            onChange={(e) => handleUrlChange(e.target.value)}
             required
           />
+          {checkingDuplicate && (
+            <p className="text-sm text-muted-foreground flex items-center gap-2">
+              <Upload className="h-3 w-3 animate-spin" />
+              Checking for duplicates...
+            </p>
+          )}
+          {duplicateWarning && (
+            <Alert className="border-yellow-500 bg-yellow-50 dark:bg-yellow-900/10">
+              <AlertCircle className="h-4 w-4 text-yellow-600" />
+              <AlertDescription className="text-yellow-800 dark:text-yellow-200">
+                <div className="space-y-1">
+                  <p className="font-medium">This URL has already been submitted</p>
+                  <p className="text-sm">
+                    <strong>Title:</strong> {duplicateWarning.title}
+                  </p>
+                  <p className="text-sm">
+                    <strong>Status:</strong> {duplicateWarning.status}
+                    {duplicateWarning.submitter && ` • Submitted by ${duplicateWarning.submitter}`}
+                  </p>
+                  <a
+                    href={`/submission/${duplicateWarning.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm text-blue-600 dark:text-blue-400 underline hover:no-underline"
+                  >
+                    View existing submission →
+                  </a>
+                </div>
+              </AlertDescription>
+            </Alert>
+          )}
           <p className="text-sm text-muted-foreground">
             Enter the complete URL of the reference source
           </p>

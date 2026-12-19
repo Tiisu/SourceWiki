@@ -8,7 +8,8 @@ import {
   deleteSubmission,
   verifySubmission,
   getPendingSubmissionsForCountry,
-  getSubmissionStats
+  getSubmissionStats,
+  checkDuplicateUrl
 } from '../controllers/submissionController.js';
 import { protect, authorize } from '../middleware/auth.js';
 import { submissionValidation, submissionUpdateValidation, submissionListValidation, verificationValidation, validate } from '../middleware/validator.js';
@@ -29,6 +30,7 @@ router.route('/')
 router.get('/stats', cacheMiddleware(300, submissionStatsCacheKey), getSubmissionStats);
 router.get('/my/submissions', protect, getMySubmissions);
 router.get('/pending/country', protect, authorize('verifier', 'admin'), getPendingSubmissionsForCountry);
+router.post('/check-duplicate', protect, checkDuplicateUrl);
 
 router.route('/:id')
   .get(cacheMiddleware(300, submissionCacheKey), getSubmission)
