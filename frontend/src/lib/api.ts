@@ -290,4 +290,46 @@ export const userApi = {
   getBadgeRules: () => api.get('/users/badges/rules'),
 };
 
+const toQuery = (params?: Record<string, string | number | undefined>) => {
+  const query = new URLSearchParams();
+  if (params) {
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== '') query.append(key, String(value));
+    });
+  }
+  return query.toString();
+};
+
+// Admin API (admin role only)
+export const adminApi = {
+  getUsers: (params?: {
+    role?: string;
+    country?: string;
+    status?: 'active' | 'inactive';
+    search?: string;
+    page?: number;
+    limit?: number;
+  }) => api.get(`/admin/users?${toQuery(params)}`),
+
+  // The backend refuses changes to the admin's own account
+  updateUser: (id: string, updates: { role?: string; isActive?: boolean }) =>
+    api.put(`/admin/users/${id}`, updates),
+};
+
+// Country API
+export const countryApi = {
+  getAll: (params?: { search?: string; page?: number; limit?: number }) =>
+    api.get(`/countries?${toQuery(params)}`),
+
+  // Admin only
+  create: (countryCode: string, countryName: string) =>
+    api.post('/countries', { countryCode, countryName }),
+
+  assignVerifier: (countryCode: string, userId: string) =>
+    api.post(`/countries/${countryCode}/assign-verifier`, { userId }),
+
+  removeVerifier: (countryCode: string, userId: string) =>
+    api.post(`/countries/${countryCode}/remove-verifier`, { userId }),
+};
+
 export default api;

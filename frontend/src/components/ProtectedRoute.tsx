@@ -38,7 +38,8 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
           <h2 className="text-xl font-semibold text-red-800 mb-2">Access Denied</h2>
           <p className="text-red-600">
             You don't have permission to access this page. 
-            {requiredRoles.includes('admin') && ' Admin or verifier access required.'}
+            {requiredRoles.includes('admin') &&
+              (requiredRoles.includes('verifier') ? ' Admin or verifier access required.' : ' Admin access required.')}
           </p>
         </div>
       </div>

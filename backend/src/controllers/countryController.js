@@ -4,6 +4,7 @@ import CountryStats from '../models/CountryStats.js';
 import { paginate, searchAny } from '../models/helpers.js';
 import AppError from '../utils/AppError.js';
 import { ErrorCodes } from '../utils/errorCodes.js';
+import cacheService from '../services/cacheService.js';
 
 const SORT_OPTIONS = {
   name: [['countryName', 'ASC']],
@@ -93,6 +94,7 @@ class CountryController {
       }
 
       const country = await CountryStats.create({ countryCode, countryName });
+      await cacheService.invalidateCountry(country.countryCode);
 
       res.status(201).json({
         message: 'Country created successfully',
@@ -242,6 +244,8 @@ class CountryController {
 
       await country.save();
       await country.updateStats();
+      await cacheService.invalidateCountry(countryCode);
+      await cacheService.invalidateUsers();
 
       res.json({
         message: 'Verifier assigned successfully',
@@ -266,6 +270,7 @@ class CountryController {
 
       await country.save();
       await country.updateStats();
+      await cacheService.invalidateCountry(country.countryCode);
 
       res.json({
         message: 'Verifier removed successfully',

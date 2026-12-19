@@ -6,6 +6,7 @@ import { paginate, searchAny } from '../models/helpers.js';
 import { STATUS_COUNT_ATTRIBUTES, toStatusCounts, countBy, dayKey, verificationSpeed } from '../models/queries.js';
 import AppError from '../utils/AppError.js';
 import { ErrorCodes } from '../utils/errorCodes.js';
+import cacheService from '../services/cacheService.js';
 
 const PERIOD_DAYS = { '7d': 7, '30d': 30, '90d': 90, '1y': 365 };
 
@@ -210,8 +211,9 @@ class AdminController {
 
       await user.update(updates);
 
-      // If role changed to verifier, record them on the country's stats
-      if (updates.role === 'verifier') {
+      // If role changed to verifier, record them on their country's stats.
+      // Wikimedia accounts may not have chosen a country yet.
+      if (updates.role === 'verifier' && user.country) {
         const countryStats = await CountryStats.getOrCreate(user.country, '');
         if (!countryStats.verifiers.find((v) => String(v.userId) === String(user.id))) {
           countryStats.verifiers = [
@@ -219,8 +221,12 @@ class AdminController {
             { userId: user.id, assignedDate: new Date().toISOString(), specializations: [], isActive: true }
           ];
           await countryStats.save();
+          await cacheService.invalidateCountry(countryStats.countryCode);
         }
       }
+
+      await cacheService.invalidateUsers();
+      await cacheService.del(cacheService.userProfileKey(user.id));
 
       res.json({
         message: 'User updated successfully',
