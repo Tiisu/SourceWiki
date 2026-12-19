@@ -216,6 +216,9 @@ export const submissionApi = {
     status?: string;
     search?: string;
     submitter?: string;
+    credibility?: 'credible' | 'unreliable';
+    fileType?: 'url' | 'pdf';
+    sort?: 'date-desc' | 'date-asc' | 'title-asc' | 'title-desc';
     page?: number;
     limit?: number;
   }) => {

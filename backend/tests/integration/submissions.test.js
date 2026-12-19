@@ -195,6 +195,103 @@ describe('Submissions API Integration Tests', () => {
       expect(response.body.submissions.length).toBeLessThanOrEqual(5);
       expect(response.body).toHaveProperty('page');
     });
+
+    describe('sorting and filtering across all pages', () => {
+      const day = (n) => new Date(Date.UTC(2026, 0, 1 + n));
+
+      // 12 approved sources: source i has the i-th title and was verified on
+      // day i. The PDFs and the unreliable ones are the oldest. They are created
+      // in a shuffled order, so the default order (newest submitted first)
+      // matches neither the date nor the title order, and puts none of the PDFs
+      // or unreliable ones on the first page.
+      beforeEach(async () => {
+        const submitter = await createTestUser();
+        const titles = [
+          'apple', 'Banana', 'cherry', 'Date', 'elder', 'Fig',
+          'grape', 'Honeydew', 'kiwi', 'Lemon', 'mango', 'Nectarine'
+        ];
+        const creationOrder = [5, 0, 9, 2, 11, 7, 1, 10, 3, 8, 4, 6];
+        for (const i of creationOrder) {
+          await createTestSubmission(
+            {
+              url: `https://example.com/source-${i}`,
+              title: titles[i],
+              status: 'approved',
+              credibility: i < 3 ? 'unreliable' : 'credible',
+              fileType: i < 2 ? 'pdf' : 'url',
+              verifiedAt: day(i)
+            },
+            submitter
+          );
+        }
+      });
+
+      const list = (query) => request(app).get('/api/submissions').query({ limit: 5, ...query });
+
+      it('should filter by file type across all pages', async () => {
+        const response = await list({ fileType: 'pdf' }).expect(200);
+
+        expect(response.body.total).toBe(2);
+        expect(response.body.submissions.map((s) => s.title).sort()).toEqual(['Banana', 'apple']);
+        expect(response.body.submissions.every((s) => s.fileType === 'pdf')).toBe(true);
+      });
+
+      it('should filter by credibility across all pages', async () => {
+        const response = await list({ credibility: 'unreliable' }).expect(200);
+
+        expect(response.body.total).toBe(3);
+        expect(response.body.submissions.every((s) => s.credibility === 'unreliable')).toBe(true);
+      });
+
+      it('should combine filters', async () => {
+        const response = await list({ credibility: 'credible', fileType: 'url' }).expect(200);
+
+        expect(response.body.total).toBe(9);
+      });
+
+      it('should sort by verified date, newest first, across pages', async () => {
+        const page1 = await list({ sort: 'date-desc', page: 1 }).expect(200);
+        const page2 = await list({ sort: 'date-desc', page: 2 }).expect(200);
+
+        const dates = [...page1.body.submissions, ...page2.body.submissions].map((s) => s.verifiedAt);
+        expect(page1.body.submissions[0].title).toBe('Nectarine');
+        expect(dates).toEqual([...dates].sort().reverse());
+      });
+
+      it('should sort by verified date, oldest first', async () => {
+        const response = await list({ sort: 'date-asc' }).expect(200);
+
+        expect(response.body.submissions.map((s) => s.title)).toEqual([
+          'apple', 'Banana', 'cherry', 'Date', 'elder'
+        ]);
+      });
+
+      it('should sort by title A-Z ignoring case', async () => {
+        const response = await list({ sort: 'title-asc' }).expect(200);
+
+        expect(response.body.submissions.map((s) => s.title)).toEqual([
+          'apple', 'Banana', 'cherry', 'Date', 'elder'
+        ]);
+      });
+
+      it('should sort by title Z-A, continuing on the next page', async () => {
+        const response = await list({ sort: 'title-desc', page: 2 }).expect(200);
+
+        expect(response.body.submissions.map((s) => s.title)).toEqual([
+          'grape', 'Fig', 'elder', 'Date', 'cherry'
+        ]);
+      });
+
+      it.each([
+        ['sort', 'popular'],
+        ['credibility', 'maybe'],
+        ['fileType', 'video']
+      ])('should return 400 for an unknown %s value', async (param, value) => {
+        const response = await list({ [param]: value }).expect(400);
+
+        expect(response.body.errors.map((e) => e.field)).toContain(param);
+      });
+    });
   });
 
   describe('GET /api/submissions/:id', () => {

@@ -60,8 +60,10 @@ export const cacheMiddleware = (ttl = 300, keyGenerator = null) => {
  * Cache key generator for submission lists
  */
 export const submissionListCacheKey = (req) => {
-  const { country, category, status, search, page, limit } = req.query;
-  return cacheService.submissionsKey({ country, category, status, search, page, limit });
+  const { country, category, status, search, submitter, credibility, fileType, sort, page, limit } = req.query;
+  return cacheService.submissionsKey({
+    country, category, status, search, submitter, credibility, fileType, sort, page, limit
+  });
 };
 
 /**

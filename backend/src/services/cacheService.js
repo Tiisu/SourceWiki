@@ -151,8 +151,12 @@ class CacheService {
    * Generate cache key for submissions list
    */
   submissionsKey(filters = {}) {
-    const { country, category, status, search, page, limit } = filters;
-    return `submissions:list:${country || 'all'}:${category || 'all'}:${status || 'all'}:${search || 'none'}:p${page || 1}:l${limit || 20}`;
+    // Every filter the list endpoint reads must be part of the key, or one
+    // filtered list would be served for another
+    const { country, category, status, search, submitter, credibility, fileType, sort, page, limit } = filters;
+    return `submissions:list:${country || 'all'}:${category || 'all'}:${status || 'all'}:${search || 'none'}` +
+      `:u${submitter || 'all'}:c${credibility || 'all'}:f${fileType || 'all'}:s${sort || 'default'}` +
+      `:p${page || 1}:l${limit || 20}`;
   }
 
   /**
