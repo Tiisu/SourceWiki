@@ -12,6 +12,16 @@ import { awardEarnedBadgesSafely } from '../services/gamificationService.js';
 
 
 
+// Sort orders for the public list (?sort=). The date is when the source was
+// verified, falling back to when it was submitted for unreviewed ones. The id
+// comes last so rows with the same value keep a stable order across pages.
+const SUBMISSION_SORTS = {
+  'date-desc': [['verifiedAt', 'DESC'], ['createdAt', 'DESC'], ['id', 'ASC']],
+  'date-asc': [['verifiedAt', 'ASC'], ['createdAt', 'ASC'], ['id', 'ASC']],
+  'title-asc': [[fn('lower', col('Submission.title')), 'ASC'], ['id', 'ASC']],
+  'title-desc': [[fn('lower', col('Submission.title')), 'DESC'], ['id', 'ASC']]
+};
+
 const listResponse = (res, { rows, count }, page, limit) =>
   res.status(200).json({
     success: true,
@@ -102,7 +112,7 @@ export const createSubmission = async (req, res, next) => {
 // @access  Public
 export const getSubmissions = async (req, res, next) => {
   try {
-    const { country, category, status, search, submitter } = req.query;
+    const { country, category, status, search, submitter, credibility, fileType, sort } = req.query;
     const { page, limit, offset } = paginate(req.query);
 
     const where = {};
@@ -111,12 +121,15 @@ export const getSubmissions = async (req, res, next) => {
     if (submitter) where.submitter = isUuid(submitter) ? submitter : null;
     if (category) where.category = category;
     if (status) where.status = status;
+    if (credibility) where.credibility = credibility;
+    if (fileType) where.fileType = fileType;
     if (search) Object.assign(where, searchAny(['title', 'publisher'], search));
 
     const result = await Submission.findAndCountAll({
       where,
       include: [includeSubmitter(['username', 'country']), includeVerifier(['username', 'country'])],
-      order: [['createdAt', 'DESC']],
+      // Newest submissions first unless a sort is asked for
+      order: SUBMISSION_SORTS[sort] ?? [['createdAt', 'DESC']],
       offset,
       limit,
       distinct: true
