@@ -76,8 +76,8 @@ export const createSubmission = async (req, res, next) => {
         <p>Best,<br>WikiSourceVerifier Team</p>
       `;
 
-      // Email B: Notify Verifier
-      const verifierEmail = getVerifierEmail(country);
+      // Email B: Notify Verifiers
+      const verifierEmails = await getVerifierEmails(country);
       const verifierHtml = `
         <h3>New Submission Pending Review</h3>
         <p>User <strong>${submitterName}</strong> submitted a new source for <strong>${countryDisplayName}</strong>.</p>
@@ -87,7 +87,7 @@ export const createSubmission = async (req, res, next) => {
       // Send both emails (allSettled so one failure doesn't stop the other)
       await Promise.allSettled([
         sendEmail(submitterEmail, "Submission Received", submitterHtml),
-        sendEmail(verifierEmail, `Action Required: New Submission for ${countryDisplayName}`, verifierHtml)
+        sendEmail(verifierEmails, `Action Required: New Submission for ${countryDisplayName}`, verifierHtml)
       ]);
     } catch (emailErr) {
       // Log error but don't fail the request
@@ -443,19 +443,19 @@ export const getSubmissionStats = async (req, res, next) => {
   }
 };
 
-// Helper: Get Verifier Email based on Country Code
-const getVerifierEmail = (countryCode) => {
-  const verifiers = {
-    'GH': process.env.GHANA_VERIFIER_EMAIL,
-    'NG': process.env.NIGERIA_VERIFIER_EMAIL,
-    'KE': process.env.KENYA_VERIFIER_EMAIL,
-    'ZA': process.env.SOUTH_AFRICA_VERIFIER_EMAIL,
-    'EG': process.env.EGYPT_VERIFIER_EMAIL,
-    'ET': process.env.ETHIOPIA_VERIFIER_EMAIL,
-  };
+// Helper: emails of the verifiers assigned to a country (role + country),
+// falling back to the admin address when there are none.
+export const getVerifierEmails = async (countryCode) => {
+  const verifiers = await User.findAll({
+    where: { role: 'verifier', country: countryCode },
+    attributes: ['email'],
+    raw: true
+  });
 
-  // Return specific verifier or fallback to Admin Email (or a default)
-  return verifiers[countryCode] || process.env.ADMIN_EMAIL || 'admin@wikisourceverifier.org';
+  const emails = verifiers.map((v) => v.email).filter(Boolean);
+  if (emails.length > 0) return emails;
+
+  return [process.env.ADMIN_EMAIL || 'admin@wikisourceverifier.org'];
 };
 
 // Helper: Resolve country code to display name for emails
