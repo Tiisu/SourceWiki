@@ -480,7 +480,7 @@ describe('Cache Middleware Integration Tests', () => {
       expect(cached).toBeNull();
     });
   });
-    describe('Profile stats invalidation', () => {
+  describe('Profile stats invalidation', () => {
     // Runs without Redis: it only checks which key is deleted
     it('should drop the cached profile when a pending submission is deleted', async () => {
       const user = await createTestUser();

@@ -123,11 +123,11 @@ export const UserProfile = () => {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [submissions, setSubmissions] = useState<Submission>({id: '', count: 0, submissions: []});
   interface SubmissionStats {
-  total: number;
-  approved: number;
-  pending: number;
-  rejected: number;
-}
+    total: number;
+    approved: number;
+    pending: number;
+    rejected: number;
+  }
   const [totals, setTotals] = useState<SubmissionStats | null>(null);
   const [badgeRules, setBadgeRules] = useState<BadgeRule[]>([]);
   const [loading, setLoading] = useState(true);
@@ -156,6 +156,8 @@ export const UserProfile = () => {
         count: Math.max(0, prev.count - 1),
         submissions: prev.submissions.filter(s => s.id !== deleting.id),
       }));
+      // Only pending submissions can be deleted here
+      setTotals(prev => prev && { ...prev, total: prev.total - 1, pending: prev.pending - 1 });
       toast.success('Submission deleted');
       setDeleting(null);
     } catch (error) {
