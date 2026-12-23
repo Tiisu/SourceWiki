@@ -3,7 +3,7 @@ import { jest } from '@jest/globals';
 import { createTestApp } from '../utils/testApp.js';
 import cacheService from '../../src/services/cacheService.js';
 import { submissionListCacheKey } from '../../src/middleware/cache.js';
-
+import { createTestUser, createTestSubmission, getAuthHeader } from '../utils/testHelpers.js';
 describe('Cache Middleware Integration Tests', () => {
   let app;
 
@@ -478,6 +478,22 @@ describe('Cache Middleware Integration Tests', () => {
       // Verify they were deleted
       const cached = await cacheService.get(`submissions:country:${countryCode}:all:all:p1:l20`);
       expect(cached).toBeNull();
+    });
+  });
+    describe('Profile stats invalidation', () => {
+    // Runs without Redis: it only checks which key is deleted
+    it('should drop the cached profile when a pending submission is deleted', async () => {
+      const user = await createTestUser();
+      const submission = await createTestSubmission({}, user);
+      const del = jest.spyOn(cacheService, 'del');
+
+      await request(app)
+        .delete(`/api/submissions/${submission.id}`)
+        .set('Authorization', getAuthHeader(user))
+        .expect(200);
+
+      expect(del).toHaveBeenCalledWith(cacheService.userProfileKey(user.id));
+      del.mockRestore();
     });
   });
 
