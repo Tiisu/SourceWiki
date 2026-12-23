@@ -406,7 +406,7 @@ useEffect(() => {
                 <div>
                   <p className="text-sm text-gray-500">Success Rate</p>
                   <p className="text-2xl font-bold">
-                    {SuccessRate}
+                    {successRate}
                   </p>
                 </div>
                 <Target className="h-8 w-8 text-indigo-600" />
