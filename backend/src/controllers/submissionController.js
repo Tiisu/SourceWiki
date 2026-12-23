@@ -112,6 +112,7 @@ export const createSubmission = async (req, res, next) => {
     // Invalidate submission caches
     await cacheService.invalidateSubmissions();
     await cacheService.invalidateCountry(country);
+    await cacheService.del(cacheService.userProfileKey(req.user.id));
 
     res.status(201).json({
       success: true,
@@ -278,6 +279,7 @@ export const deleteSubmission = async (req, res, next) => {
     await cacheService.invalidateSubmissions();
     await cacheService.invalidateCountry(submission.country);
     await cacheService.del(cacheService.submissionKey(req.params.id));
+    await cacheService.del(cacheService.userProfileKey(submission.submitter)); // Submission counts changed
 
     res.status(200).json({
       success: true,

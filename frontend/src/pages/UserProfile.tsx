@@ -16,7 +16,6 @@ import {
 } from '../components/ui/tabs';
 import {
   Award,
-  TrendingUp,
   Calendar,
   CheckCircle,
   Clock,
@@ -122,6 +121,13 @@ export const UserProfile = () => {
 
   const [activeTab, setActiveTab] = useState('dashboard');
   const [submissions, setSubmissions] = useState<Submission>({id: '', count: 0, submissions: []});
+  interface SubmissionStats {
+    total: number;
+    approved: number;
+    pending: number;
+    rejected: number;
+  }
+  const [totals, setTotals] = useState<SubmissionStats | null>(null);
   const [badgeRules, setBadgeRules] = useState<BadgeRule[]>([]);
   const [loading, setLoading] = useState(true);
   const [badgesLoading, setBadgesLoading] = useState(true);
@@ -149,6 +155,8 @@ export const UserProfile = () => {
         count: Math.max(0, prev.count - 1),
         submissions: prev.submissions.filter(s => s.id !== deleting.id),
       }));
+      // Only pending submissions can be deleted here
+      setTotals(prev => prev && { ...prev, total: prev.total - 1, pending: prev.pending - 1 });
       toast.success('Submission deleted');
       setDeleting(null);
     } catch (error) {
@@ -200,25 +208,34 @@ useEffect(() => {
 
 
   /* ------------------ STATS ------------------ */
+  useEffect(() => {
+    if (!user?.id) return;
 
-  const stats = useMemo(() => {
-    const total = submissions.count;
-    const verified = submissions.submissions.filter(s => s.status === 'approved').length;
-    const pending = submissions.submissions.filter(s => s.status === 'pending').length;
-    const rejected = submissions.submissions.filter(s => s.status === 'rejected').length;
-
-    return {
-      total,
-      verified,
-      pending,
-      rejected,
-      pointsEarned: submissions.count
+    const fetchStats = async () => {
+      try {
+        const response = await userApi.getProfile(user.id);
+        setTotals(response.stats);
+      } catch (error) {
+        toast.error('Failed to load submission stats');
+      }
     };
-  }, [submissions]);
 
+    fetchStats();
+  }, [user?.id]);
 
+  /* ------------------ STATS ------------------ */
 
-  /* ------------------ BADGE LOGIC ------------------ */
+  // A dash, not 0, while the totals are loading or if they failed to load
+  const stats = {
+    total: totals?.total ?? '-',
+    verified: totals?.approved ?? '-',
+    pending: totals?.pending ?? '-',
+    rejected: totals?.rejected ?? '-',
+  };
+
+  const successRate = !totals
+    ? '-'
+    : `${totals.total > 0 ? Math.round((totals.approved / totals.total) * 100) : 0}%`;
 
   // Create a map of earned badges by ID and name for quick lookup
   const earnedBadgeMap = useMemo(() => {
@@ -359,7 +376,7 @@ useEffect(() => {
         </div>
 
         {/* ADDITIONAL STATS ROW */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
           <Card>
             <CardContent className="pt-6">
               <div className="flex items-center justify-between">
@@ -376,21 +393,9 @@ useEffect(() => {
             <CardContent className="pt-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-gray-500">Points from Submissions</p>
-                  <p className="text-2xl font-bold">{stats.pointsEarned}</p>
-                </div>
-                <TrendingUp className="h-8 w-8 text-green-600" />
-              </div>
-            </CardContent>
-          </Card>
-          
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between">
-                <div>
                   <p className="text-sm text-gray-500">Success Rate</p>
                   <p className="text-2xl font-bold">
-                    {stats.total > 0 ? Math.round((stats.verified / stats.total) * 100) : 0}%
+                    {successRate}
                   </p>
                 </div>
                 <Target className="h-8 w-8 text-indigo-600" />
@@ -433,16 +438,11 @@ useEffect(() => {
                     </p>
                   </div>
                   
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="bg-gradient-to-br from-blue-50 to-blue-100 p-4 rounded-lg">
-                      <p className="text-sm text-blue-600 font-medium">From Submissions</p>
-                      <p className="text-2xl font-bold text-blue-700">{stats.pointsEarned}</p>
-                    </div>
-                    <div className="bg-gradient-to-br from-purple-50 to-purple-100 p-4 rounded-lg">
-                      <p className="text-sm text-purple-600 font-medium">Badges Unlocked</p>
-                      <p className="text-2xl font-bold text-purple-700">{earnedBadgesCount}/{badgeRules.length}</p>
-                    </div>
+                  <div className="bg-gradient-to-br from-purple-50 to-purple-100 p-4 rounded-lg">
+                    <p className="text-sm text-purple-600 font-medium">Badges Unlocked</p>
+                    <p className="text-2xl font-bold text-purple-700">{earnedBadgesCount}/{badgeRules.length}</p>
                   </div>
+                 
                 </CardContent>
               </Card>
 
