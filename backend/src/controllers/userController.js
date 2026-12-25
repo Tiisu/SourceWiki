@@ -7,6 +7,8 @@ import { ErrorCodes } from '../utils/errorCodes.js';
 import cacheService from '../services/cacheService.js';
 import { BADGE_RULES } from '../services/gamificationService.js';
 
+const MAX_LEADERBOARD_LIMIT = 100;
+
 const notFound = (next) => next(new AppError('User not found', 404, ErrorCodes.RESOURCE_NOT_FOUND));
 
 // @desc    Get user profile
@@ -45,7 +47,8 @@ export const getUserProfile = async (req, res, next) => {
 export const getLeaderboard = async (req, res, next) => {
   try {
     const { country } = req.query;
-    const limit = parseInt(req.query.limit, 10) || 20;
+    const requestedLimit = parseInt(req.query.limit, 10);
+    const limit = requestedLimit > 0 ? Math.min(requestedLimit, MAX_LEADERBOARD_LIMIT) : 20;
 
     const where = { isActive: true };
     if (country) where.country = country;

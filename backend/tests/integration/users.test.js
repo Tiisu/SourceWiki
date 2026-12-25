@@ -1,4 +1,6 @@
+import { jest } from '@jest/globals';
 import request from 'supertest';
+import User from '../../src/models/User.js';
 import { createTestApp } from '../utils/testApp.js';
 import {
   createTestUser,
@@ -36,6 +38,17 @@ describe('Users API Integration Tests', () => {
 
       expect(response.body.success).toBe(true);
       expect(response.body.users.length).toBeLessThanOrEqual(5);
+    });
+
+    it('should cap the limit at 100 and use the default for invalid values', async () => {
+      const findAll = jest.spyOn(User, 'findAll');
+
+      for (const [limit, expected] of [['100000', 100], ['100', 100], ['-5', 20], ['0', 20], ['abc', 20]]) {
+        await request(app).get(`/api/users/leaderboard?limit=${limit}`).expect(200);
+        expect(findAll).toHaveBeenLastCalledWith(expect.objectContaining({ limit: expected }));
+      }
+
+      findAll.mockRestore();
     });
 
     it('should sort leaderboard by points descending', async () => {
