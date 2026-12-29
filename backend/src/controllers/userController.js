@@ -45,7 +45,10 @@ export const getUserProfile = async (req, res, next) => {
 export const getLeaderboard = async (req, res, next) => {
   try {
     const { country } = req.query;
-    const limit = parseInt(req.query.limit, 10) || 20;
+    const requestedLimit = Number(req.query.limit);
+    const limit = Number.isInteger(requestedLimit) && requestedLimit > 0
+      ? Math.min(requestedLimit, 100)
+      : 20;
 
     const where = { isActive: true };
     if (country) where.country = country;

@@ -38,6 +38,39 @@ describe('Users API Integration Tests', () => {
       expect(response.body.users.length).toBeLessThanOrEqual(5);
     });
 
+    it('should cap leaderboard results at 100', async () => {
+      await seedTestData({
+        users: 105,
+        admins: 0,
+        verifiers: 0,
+        submissions: 0
+      });
+
+      const response = await request(app)
+        .get('/api/users/leaderboard?limit=100000')
+        .expect(200);
+
+      expect(response.body.users).toHaveLength(100);
+    });
+
+    it.each(['abc', '0', '-5', '2.5'])(
+      'should use the default limit for invalid value: %s',
+      async (limit) => {
+        await seedTestData({
+          users: 25,
+          admins: 0,
+          verifiers: 0,
+          submissions: 0
+        });
+
+        const response = await request(app)
+          .get(`/api/users/leaderboard?limit=${limit}`)
+          .expect(200);
+
+        expect(response.body.users).toHaveLength(20);
+      }
+    );
+
     it('should sort leaderboard by points descending', async () => {
       await seedTestData({ users: 5 });
 
